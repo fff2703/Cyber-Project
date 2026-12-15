@@ -44,7 +44,7 @@
 
 **Interfaces:**
 - Produces:
-  - `common.config.Config` (dataclass): `host: str`, `port: int`, `db_path: str`, `pepper: str`, `cert_file: str`, `key_file: str`, `admin_username: str`, `admin_password: str`, `llm_api_key: str | None`; `Config.load() -> Config` (через `python-dotenv`, дефолты `127.0.0.1`, `5555`, `webshield.db`, `certs/server.crt`, `certs/server.key`)
+  - `common.config.Config` (обычный класс, все значения читаются в `__init__`, создаётся как `Config()`): `host: str`, `port: int`, `db_path: str`, `pepper: str`, `cert_file: str`, `key_file: str`, `admin_username: str`, `admin_password: str`, `llm_api_key: str | None` (через `python-dotenv`, дефолты `127.0.0.1`, `5555`, `webshield.db`, `certs/server.crt`, `certs/server.key`)
   - `common.protocol.MAX_MESSAGE_SIZE: int`
   - `class ProtocolError(Exception)` с атрибутом `code: str`
   - `send_message(sock, obj: dict) -> None`

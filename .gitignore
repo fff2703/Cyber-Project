@@ -1,0 +1,10 @@
+# секреты и локальные данные, в git не попадают
+.env
+certs/
+*.db
+logs/
+
+# мусор Python
+__pycache__/
+*.pyc
+.pytest_cache/
