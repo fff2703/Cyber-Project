@@ -87,9 +87,9 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 **Interfaces:**
 - Produces `class Database(path: str)`:
   - `init_schema() -> None` (схема из раздела 9 спецификации, `PRAGMA foreign_keys = ON`)
-  - users: `create_user(username, pw_hash: bytes, salt: bytes, role) -> int` (`sqlite3.IntegrityError` при дубле), `get_user_by_username(username) -> dict | None`, `update_login_state(user_id, failed_attempts: int, locked_until: str | None)`, `log_login(username, ip, success: bool)`
+  - users: `create_user(username, pw_hash: bytes, salt: bytes, role) -> int` (`sqlite3.IntegrityError` при дубле), `get_user_by_username(username) -> dict | None`, `update_login_state(user_id, failed_attempts: int, locked_until: str | None)`, `log_login(username, ip, success: bool)`, `list_login_log() -> list[dict]`
   - lessons: `create_lesson(title, topic, content, order_num, created_by) -> int`, `list_lessons() -> list[dict]`, `get_lesson(id) -> dict | None`, `update_lesson(id, title, topic, content, order_num) -> bool`, `delete_lesson(id) -> bool`
-  - questions: `create_question(lesson_id, kind, text, options: list[str] | None, correct_answer: str | None) -> int`, `get_questions(lesson_id, include_answers: bool) -> list[dict]`, `update_question(id, text, options, correct_answer) -> bool`, `delete_question(id) -> bool`
+  - questions: `create_question(lesson_id, kind, text, options: list[str] | None, correct_answer: str | None) -> int`, `get_question(id) -> dict | None` (с ответом), `get_questions(lesson_id, include_answers: bool) -> list[dict]`, `update_question(id, text, options, correct_answer) -> bool`, `delete_question(id) -> bool`
   - attempts: `save_attempt(user_id, lesson_id, score, total) -> int`, `save_open_answer(attempt_id, question_id, answer, ai_score=None, ai_feedback=None) -> int`, `list_attempts(user_id: int | None = None) -> list[dict]` (с `username` и `lesson title`)
 - Каждый метод открывает своё соединение (`sqlite3.connect(path)`, `row_factory = sqlite3.Row`); запись под `threading.Lock`.
 
