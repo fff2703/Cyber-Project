@@ -116,7 +116,7 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 - Consumes: `Database` (Task 2)
 - Produces `class AuthManager(db: Database, pepper: str)`:
   - `hash_password(password, salt: bytes) -> bytes`
-  - `register(username, password) -> int`; валидация: username `^[A-Za-z0-9_]{3,20}$`, пароль 8–64 символа, иначе `ValueError`; дубль -> `ValueError("USERNAME_TAKEN")`
+  - `register(username, password) -> int`; валидация: username `^[A-Za-z0-9_]{3,20}$`, пароль 8–64 символа, иначе `AuthError("BAD_REQUEST")`; дубль -> `AuthError("USERNAME_TAKEN")`; пустой pepper -> `ValueError` в конструкторе
   - `create_teacher(username, password) -> int`
   - `login(username, password, ip) -> dict` (`{"id", "username", "role"}`), иначе `AuthError(code)` с `AUTH_FAILED` или `ACCOUNT_LOCKED`
 - Сравнение хэшей через `hmac.compare_digest`. Несуществующий пользователь тоже `AUTH_FAILED` (не раскрываем, существует ли логин).
