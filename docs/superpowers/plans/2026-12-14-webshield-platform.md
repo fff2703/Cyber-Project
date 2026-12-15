@@ -15,7 +15,7 @@
 - Сообщение: `struct.pack("!I", len(body)) + body`, body = UTF-8 JSON.
 - `MAX_MESSAGE_SIZE = 64 * 1024`; больше: ошибка `MSG_TOO_LARGE`, соединение закрывается.
 - Таймаут сокета клиента на сервере: 300 с.
-- Хэш: `hashlib.pbkdf2_hmac("sha256", (password + PEPPER).encode(), salt, 200_000)`, `salt = os.urandom(16)`.
+- Хэш: `hashlib.pbkdf2_hmac("sha256", (password + PEPPER).encode(), salt, 600_000)`, `salt = os.urandom(16)`.
 - Блокировка: 5 неудачных входов подряд -> `locked_until = now + 5 min`.
 - Токен: `secrets.token_hex(32)`, только в памяти сервера, одна активная сессия на пользователя.
 - TLS: `ssl.PROTOCOL_TLS_SERVER`, `minimum_version = TLSVersion.TLSv1_2`; клиент `check_hostname=True`, `load_verify_locations("certs/server.crt")`, hostname `localhost` в SAN сертификата.
