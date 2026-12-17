@@ -135,8 +135,10 @@ webshield/
 | `my_progress` | student | свои попытки |
 | `create_lesson` / `update_lesson` / `delete_lesson` | teacher | CRUD уроков |
 | `create_question` / `update_question` / `delete_question` | teacher | CRUD вопросов |
+| `list_questions` | teacher | вопросы урока с правильными ответами (для редактирования) |
 | `list_results` | teacher | результаты всех учеников |
-| `ai_check_answer` | student | проверка открытого ответа AI (этап 7) |
+
+Отдельная команда `ai_check_answer` в итоге не сделана: AI вызывается только из `submit_quiz`, чтобы ученик не мог подгонять ответ под AI до отправки (см. план, Task 10).
 
 ## 9. База данных (SQLite3)
 
@@ -159,7 +161,7 @@ login_log(id PK, username, ip, success, created_at)
 |---|---|
 | MITM / прослушка | TLS 1.2+ через `ssl.SSLContext`, клиент проверяет сертификат сервера (самоподписанный, `certs/server.crt` есть у клиента) |
 | SQL Injection | только параметризованные запросы в `Database`, без f-строк в SQL |
-| Утечка паролей из БД | `hashlib.pbkdf2_hmac('sha256', pw + pepper, salt, 200_000)`, соль на пользователя, pepper в `.env` |
+| Утечка паролей из БД | `hashlib.pbkdf2_hmac('sha256', pw + pepper, salt, 600_000)`, соль на пользователя, pepper в `.env` |
 | Брутфорс | после 5 неудач блокировка на 5 минут, всё пишется в `login_log` |
 | Вход с двух мест | `SessionManager`: новый вход аннулирует старый токен, старый клиент получает `SESSION_EXPIRED` |
 | Повышение прав | роль проверяется на сервере для каждой команды, клиенту не доверяем |

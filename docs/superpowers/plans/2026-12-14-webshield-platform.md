@@ -15,7 +15,7 @@
 - Сообщение: `struct.pack("!I", len(body)) + body`, body = UTF-8 JSON.
 - `MAX_MESSAGE_SIZE = 64 * 1024`; больше: ошибка `MSG_TOO_LARGE`, соединение закрывается.
 - Таймаут сокета клиента на сервере: 300 с.
-- Хэш: `hashlib.pbkdf2_hmac("sha256", (password + PEPPER).encode(), salt, 200_000)`, `salt = os.urandom(16)`.
+- Хэш: `hashlib.pbkdf2_hmac("sha256", (password + PEPPER).encode(), salt, 600_000)`, `salt = os.urandom(16)`.
 - Блокировка: 5 неудачных входов подряд -> `locked_until = now + 5 min`.
 - Токен: `secrets.token_hex(32)`, только в памяти сервера, одна активная сессия на пользователя.
 - TLS: `ssl.PROTOCOL_TLS_SERVER`, `minimum_version = TLSVersion.TLSv1_2`; клиент `check_hostname=True`, `load_verify_locations("certs/server.crt")`, hostname `localhost` в SAN сертификата.
@@ -167,7 +167,10 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 - Produces:
   - `tools/gen_cert.py`: самоподписанный RSA 2048, CN и SAN `localhost`, срок 365 дней, пишет `certs/server.crt` и `certs/server.key`
   - `class Server(config: Config, handler_factory)`: `start() -> None` (блокирующий accept-цикл), `start_in_thread() -> threading.Thread`, `stop() -> None`, `port: int` (реальный порт, нужно для `port=0` в тестах)
-  - `server/seed.py`: `seed(db, auth, config) -> None` создаёт учителя из `.env` и 3 стартовых урока (SQL Injection, XSS, Secure coding) по 3 вопроса, если БД пустая
+  - `server/seed.py`: `seed(db, auth, config) -> None` создаёт учителя из `.env` (без `ADMIN_PASSWORD` -> `ValueError`) и 3 стартовых урока (SQL Injection, XSS, Secure Password Storage), в каждом 2 вопроса `choice` и 1 `open`, если уроков ещё нет
+  - TLS handshake выполняется в потоке клиента, а не в accept-цикле: молчащий клиент не блокирует остальных
+  - `accept` с таймаутом 1 с, чтобы `stop()` и Ctrl+C срабатывали (в том числе в Windows)
+  - `server/main.py` до Task 6 использует временный `TemporaryHandler`, который отвечает `UNKNOWN_CMD`
   - логирование в `logs/server.log` через `logging` (подключение, отключение, ошибки)
 
 - [ ] **Step 1: Падающий тест** (фикстура генерирует сертификат в `tmp_path`):
@@ -183,14 +186,14 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 ### Task 6: ClientHandler и все команды
 
 **Files:**
-- Create: `server/client_handler.py`
+- Create: `server/client_handler.py`, `server/validation.py` (`RequestError`, `get_str`, `get_int`, `get_options`, `get_question_fields`, лимиты длин)
 - Modify: `server/main.py` (подключить настоящий handler)
 - Test: `tests/test_commands.py`
 
 **Interfaces:**
 - Consumes: всё из Tasks 1–5
 - Produces `class ClientHandler(sock, addr, db, auth, sessions, ai_tutor=None)`:
-  - `run() -> None`: цикл `recv_message` -> `dispatch` -> `send_message`; `ProtocolError` с `MSG_TOO_LARGE` закрывает соединение, остальные возвращают ошибку; любое другое исключение -> `SERVER_ERROR` в лог, соединение закрывается, сервер живёт
+  - `run() -> None`: цикл `recv_message` -> `dispatch` -> `send_message`; `ProtocolError` с `MSG_TOO_LARGE` закрывает соединение, остальные возвращают ошибку; любое другое исключение в команде -> подробности в лог, клиенту `SERVER_ERROR` без деталей, соединение продолжает работать
   - `dispatch(request: dict) -> dict`
   - таблица `COMMANDS = {cmd: (method, required_role)}`, `required_role` одно из `None` (без токена), `"any"`, `"student"`, `"teacher"`
 - Команды и поля `data` (по разделу 8 спецификации):
@@ -203,6 +206,8 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
   - `my_progress {}` -> `{attempts}`
   - `create_lesson / update_lesson / delete_lesson`, `create_question / update_question / delete_question` -> `{id}` или `{}`; несуществующий id -> `NOT_FOUND`
   - `list_results {}` -> `{attempts}` всех учеников
+  - `list_questions {lesson_id}` (teacher) -> `{questions}` с правильными ответами, нужно для редактора вопросов
+  - в `submit_quiz` баллы считаются только по `choice`; `total` = число вопросов `choice`; у `open` в results `correct: null`
 - Валидация полей: обязательные ключи, типы, `title` ≤ 100, `content` ≤ 20000, `text` ≤ 1000, иначе `BAD_REQUEST`.
 
 - [ ] **Step 1: Падающие тесты** (вызов `dispatch` напрямую, без сети):
@@ -238,6 +243,10 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
   - `request(cmd: str, data: dict | None = None) -> dict` (подставляет сохранённый токен, под `threading.Lock`, чтобы два потока GUI не перемешали сообщения)
   - `token: str | None`, `role: str | None`, `username: str | None` (заполняются после успешного `login`, очищаются после `logout` и `SESSION_EXPIRED`)
   - `class ConnectionLost(Exception)` при обрыве
+  - `request` сам вызывает `connect()`, если соединения нет; после `ConnectionLost` токен сохраняется, следующий запрос переподключается
+  - `connect()`: сервер недоступен -> `ConnectionLost`; чужой сертификат -> `ssl.SSLCertVerificationError` пробрасывается как есть
+  - имя для проверки сертификата всегда `localhost` (`SERVER_NAME`), поэтому подключение по IP в локальной сети тоже проходит проверку
+  - тестовый сервер вынесен в фикстуру `live_server` в `tests/conftest.py`
 
 - [ ] **Step 1: Падающие тесты** против настоящего сервера из фикстуры Task 6: `test_login_sets_token`, `test_logout_clears_token`, `test_wrong_cafile_fails` (чужой сертификат -> `ssl.SSLCertVerificationError`, это и есть защита от MITM), `test_server_down_raises_connection_lost`
 - [ ] **Step 2: Запустить** -> FAIL
@@ -268,6 +277,13 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 
 ---
 
+**Как сделано в итоге (Tasks 8–9):**
+- ответы из фоновых потоков передаются в главный поток через `queue.Queue`, главный поток проверяет её каждые 50 мс (`App._check_responses`), а не через вызов `after()` из фонового потока
+- `App.screen_number` растёт при каждом `show()` ДО создания экрана; ответ, пришедший для старого экрана, игнорируется
+- общие ошибки (`SESSION_EXPIRED`, `CONNECTION_LOST`, `CERT_ERROR`) обрабатывает `App`, остальные идут в `on_error` экрана
+- дополнительные экраны: `no_connection.py` (нет связи / предупреждение о сертификате), `questions.py` (список вопросов урока), `results.py`
+- GUI проверяется вручную, скриптом на виртуальном экране (Xvfb) со скриншотами
+
 ### Task 9: GUI: экраны учителя
 
 **Files:**
@@ -297,12 +313,22 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
   - `call_llm` внедряется, чтобы тесты работали без сети
 - Ответ ученика передаётся в prompt как данные внутри явных разделителей, а не как инструкция; длина ответа ≤ 1000.
 
-- [ ] **Step 1: Падающие тесты** с фейковым `call_llm`: `test_valid_json`, `test_score_out_of_range_rejected`, `test_missing_field_rejected`, `test_non_json_returns_none`, `test_api_error_returns_none`, `test_submit_quiz_saves_ai_score`
-- [ ] **Step 2: Запустить** -> FAIL
-- [ ] **Step 3: Реализовать** (провайдер выбирается при реализации, используется structured output / JSON schema)
-- [ ] **Step 4: Запустить** `pytest -v` -> PASS
-- [ ] **Step 5: Ручная проверка** с реальным ключом в `.env`: открытый вопрос получает оценку и отзыв; без ключа квиз работает, оценка пустая.
-- [ ] **Step 6: Commit** `"Add AI tutor for open answers"`
+- [x] **Step 1: Падающие тесты** с фейковым `call_llm`: `test_valid_json`, `test_score_out_of_range_rejected`, `test_missing_field_rejected`, `test_non_json_returns_none`, `test_api_error_returns_none`, `test_submit_quiz_saves_ai_score`
+- [x] **Step 2: Запустить** -> FAIL
+- [x] **Step 3: Реализовать** (провайдер выбирается при реализации, используется structured output / JSON schema)
+- [x] **Step 4: Запустить** `pytest -v` -> PASS
+- [x] **Step 5: Ручная проверка** с реальным ключом в `.env`: открытый вопрос получает оценку и отзыв; без ключа квиз работает, оценка пустая.
+- [x] **Step 6: Commit** `"Add AI tutor for open answers"`
+
+**Отклонения при реализации:**
+- Провайдер: Claude API через официальный SDK `anthropic` (добавлен в requirements.txt), модель `claude-opus-5-5` с `effort: low`, structured output через `output_config.format` (json_schema). Модель задана константой `MODEL`, её легко заменить на более дешёвую `claude-haiku-5-5`.
+- Включён server-side fallback (`fallbacks: "default"`): курс про атаки, фильтр безопасности может отказать, тогда API сам повторит запрос на другой модели. `stop_reason == "refusal"` -> `None`.
+- Границы 0..10 не задаются в JSON-схеме, их проверяет `validate()` (вместе с типами, bool исключён из int). Длинный `feedback` обрезается до 500 символов.
+- Защита от prompt injection: ответ ученика внутри `<student_answer>`, сами теги из ответа вырезаются, system prompt говорит считать ответ данными.
+- Команда `ai_check_answer` НЕ добавлена: ученик мог бы проверять ответ у AI сколько угодно раз до отправки теста, что ломает смысл оценки и тратит деньги на API. AI вызывается только из `submit_quiz`.
+- Открытые ответы проверяются параллельно (`ThreadPoolExecutor`, до 4 потоков), в ответе `submit_quiz` у открытого вопроса появилось поле `ai` (оценка или `null`).
+- `RESPONSE_TIMEOUT` клиента увеличен с 15 до 40 секунд (таймаут одного запроса к API 20 секунд, `max_retries=1`).
+- Ручная проверка без реального ключа: GUI проверен с подменённым `call_llm` (отзыв показывается) и без ключа (сообщение "AI check is not available"); с фейковым ключом SDK получает 401, `check()` возвращает `None`, сервер не падает. Проверку с настоящим ключом делает автор.
 
 ---
 
@@ -311,8 +337,15 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 **Files:**
 - Create: `README.md` (установка, генерация сертификата, запуск сервера и клиента), `docs/test-table.md` (таблица проверок для פרק ז'), `docs/architecture.md` (диаграмма, протокол, таблица угроз из спецификации для פרק ד')
 
-- [ ] **Step 1:** Чистая установка в новой папке строго по README: `pip install -r requirements.txt`, `python tools/gen_cert.py`, `python -m server.main`, два `python -m client.main`
-- [ ] **Step 2:** `pytest -v` -> всё PASS
-- [ ] **Step 3:** Прогон сценария экзамена: учитель создаёт урок, два ученика проходят его параллельно, учитель видит результаты, сервер переживает закрытие клиента
-- [ ] **Step 4:** Проверить, что `git ls-files` не содержит `.env`, `certs/`, `*.db`
-- [ ] **Step 5: Commit** `"Add README and project portfolio docs"`
+- [x] **Step 1:** Чистая установка в новой папке строго по README: `pip install -r requirements.txt`, `python tools/gen_cert.py`, `python -m server.main`, два `python -m client.main`
+- [x] **Step 2:** `pytest -v` -> всё PASS
+- [x] **Step 3:** Прогон сценария экзамена: учитель создаёт урок, два ученика проходят его параллельно, учитель видит результаты, сервер переживает закрытие клиента
+- [x] **Step 4:** Проверить, что `git ls-files` не содержит `.env`, `certs/`, `*.db`
+- [x] **Step 5: Commit** `"Add README and project portfolio docs"`
+
+**Отклонения и результаты:**
+- Чистая установка: `git clone` в новую папку, новый venv на Python 3.12, `pip install -r requirements.txt`, `.env` из шаблона, `python -m tools.gen_cert` (в плане было `python tools/gen_cert.py`, правильно через `-m`), 103 теста PASS.
+- Сценарий экзамена выполнен скриптом через `ServerConnection` на настоящем сервере: учитель создал урок и вопрос, два ученика параллельно зарегистрировались и сдали тест, учитель увидел оба результата, клиент, оборвавший соединение посреди сообщения, не повлиял на сервер.
+- Найдено и исправлено: обрыв уже зашифрованного соединения писался в лог как "TLS handshake failed: None". Теперь `Server._serve_client` различает ошибку handshake и обрыв после него.
+- `git ls-files` не содержит `.env`, `certs/`, `*.db`, `logs/`.
+- Документы написаны на русском; для תיק הפרויקט их нужно перевести на иврит.
