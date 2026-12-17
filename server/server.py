@@ -108,8 +108,12 @@ class Server:
             handler = self.handler_factory(tls_sock, addr)
             handler.run()
         except ssl.SSLError as e:
-            # клиент без TLS или с неверными настройками
-            log.warning("TLS handshake failed with %s: %s", addr[0], e.reason)
+            if tls_sock is None:
+                # ошибка ещё на handshake: клиент без TLS или с неверными настройками
+                log.warning("TLS handshake failed with %s: %s", addr[0], e)
+            else:
+                # handshake прошёл, но клиент оборвал зашифрованное соединение
+                log.info("TLS connection with %s was broken: %s", addr[0], e)
         except (socket.timeout, ConnectionError, OSError) as e:
             log.info("Connection problem with %s: %s", addr[0], e)
         except Exception:

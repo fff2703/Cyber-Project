@@ -337,8 +337,15 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 **Files:**
 - Create: `README.md` (установка, генерация сертификата, запуск сервера и клиента), `docs/test-table.md` (таблица проверок для פרק ז'), `docs/architecture.md` (диаграмма, протокол, таблица угроз из спецификации для פרק ד')
 
-- [ ] **Step 1:** Чистая установка в новой папке строго по README: `pip install -r requirements.txt`, `python tools/gen_cert.py`, `python -m server.main`, два `python -m client.main`
-- [ ] **Step 2:** `pytest -v` -> всё PASS
-- [ ] **Step 3:** Прогон сценария экзамена: учитель создаёт урок, два ученика проходят его параллельно, учитель видит результаты, сервер переживает закрытие клиента
-- [ ] **Step 4:** Проверить, что `git ls-files` не содержит `.env`, `certs/`, `*.db`
-- [ ] **Step 5: Commit** `"Add README and project portfolio docs"`
+- [x] **Step 1:** Чистая установка в новой папке строго по README: `pip install -r requirements.txt`, `python tools/gen_cert.py`, `python -m server.main`, два `python -m client.main`
+- [x] **Step 2:** `pytest -v` -> всё PASS
+- [x] **Step 3:** Прогон сценария экзамена: учитель создаёт урок, два ученика проходят его параллельно, учитель видит результаты, сервер переживает закрытие клиента
+- [x] **Step 4:** Проверить, что `git ls-files` не содержит `.env`, `certs/`, `*.db`
+- [x] **Step 5: Commit** `"Add README and project portfolio docs"`
+
+**Отклонения и результаты:**
+- Чистая установка: `git clone` в новую папку, новый venv на Python 3.12, `pip install -r requirements.txt`, `.env` из шаблона, `python -m tools.gen_cert` (в плане было `python tools/gen_cert.py`, правильно через `-m`), 103 теста PASS.
+- Сценарий экзамена выполнен скриптом через `ServerConnection` на настоящем сервере: учитель создал урок и вопрос, два ученика параллельно зарегистрировались и сдали тест, учитель увидел оба результата, клиент, оборвавший соединение посреди сообщения, не повлиял на сервер.
+- Найдено и исправлено: обрыв уже зашифрованного соединения писался в лог как "TLS handshake failed: None". Теперь `Server._serve_client` различает ошибку handshake и обрыв после него.
+- `git ls-files` не содержит `.env`, `certs/`, `*.db`, `logs/`.
+- Документы написаны на русском; для תיק הפרויקט их нужно перевести на иврит.
