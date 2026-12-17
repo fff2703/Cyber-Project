@@ -313,12 +313,22 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
   - `call_llm` внедряется, чтобы тесты работали без сети
 - Ответ ученика передаётся в prompt как данные внутри явных разделителей, а не как инструкция; длина ответа ≤ 1000.
 
-- [ ] **Step 1: Падающие тесты** с фейковым `call_llm`: `test_valid_json`, `test_score_out_of_range_rejected`, `test_missing_field_rejected`, `test_non_json_returns_none`, `test_api_error_returns_none`, `test_submit_quiz_saves_ai_score`
-- [ ] **Step 2: Запустить** -> FAIL
-- [ ] **Step 3: Реализовать** (провайдер выбирается при реализации, используется structured output / JSON schema)
-- [ ] **Step 4: Запустить** `pytest -v` -> PASS
-- [ ] **Step 5: Ручная проверка** с реальным ключом в `.env`: открытый вопрос получает оценку и отзыв; без ключа квиз работает, оценка пустая.
-- [ ] **Step 6: Commit** `"Add AI tutor for open answers"`
+- [x] **Step 1: Падающие тесты** с фейковым `call_llm`: `test_valid_json`, `test_score_out_of_range_rejected`, `test_missing_field_rejected`, `test_non_json_returns_none`, `test_api_error_returns_none`, `test_submit_quiz_saves_ai_score`
+- [x] **Step 2: Запустить** -> FAIL
+- [x] **Step 3: Реализовать** (провайдер выбирается при реализации, используется structured output / JSON schema)
+- [x] **Step 4: Запустить** `pytest -v` -> PASS
+- [x] **Step 5: Ручная проверка** с реальным ключом в `.env`: открытый вопрос получает оценку и отзыв; без ключа квиз работает, оценка пустая.
+- [x] **Step 6: Commit** `"Add AI tutor for open answers"`
+
+**Отклонения при реализации:**
+- Провайдер: Claude API через официальный SDK `anthropic` (добавлен в requirements.txt), модель `claude-opus-5-5` с `effort: low`, structured output через `output_config.format` (json_schema). Модель задана константой `MODEL`, её легко заменить на более дешёвую `claude-haiku-5-5`.
+- Включён server-side fallback (`fallbacks: "default"`): курс про атаки, фильтр безопасности может отказать, тогда API сам повторит запрос на другой модели. `stop_reason == "refusal"` -> `None`.
+- Границы 0..10 не задаются в JSON-схеме, их проверяет `validate()` (вместе с типами, bool исключён из int). Длинный `feedback` обрезается до 500 символов.
+- Защита от prompt injection: ответ ученика внутри `<student_answer>`, сами теги из ответа вырезаются, system prompt говорит считать ответ данными.
+- Команда `ai_check_answer` НЕ добавлена: ученик мог бы проверять ответ у AI сколько угодно раз до отправки теста, что ломает смысл оценки и тратит деньги на API. AI вызывается только из `submit_quiz`.
+- Открытые ответы проверяются параллельно (`ThreadPoolExecutor`, до 4 потоков), в ответе `submit_quiz` у открытого вопроса появилось поле `ai` (оценка или `null`).
+- `RESPONSE_TIMEOUT` клиента увеличен с 15 до 40 секунд (таймаут одного запроса к API 20 секунд, `max_retries=1`).
+- Ручная проверка без реального ключа: GUI проверен с подменённым `call_llm` (отзыв показывается) и без ключа (сообщение "AI check is not available"); с фейковым ключом SDK получает 401, `check()` возвращает `None`, сервер не падает. Проверку с настоящим ключом делает автор.
 
 ---
 

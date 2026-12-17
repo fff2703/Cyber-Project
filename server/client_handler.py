@@ -9,6 +9,7 @@
 """
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 from common.protocol import ProtocolError, recv_message, send_message, ok, error
 from server.auth import AuthError
@@ -34,7 +35,7 @@ class ClientHandler:
         self.db = db
         self.auth = auth
         self.sessions = sessions
-        self.ai_tutor = ai_tutor  # подключим на этапе 10
+        self.ai_tutor = ai_tutor  # None = сервер работает без AI
 
         # таблица команд: имя -> (метод, кому разрешено)
         # добавить команду = добавить строку сюда и написать метод
@@ -151,7 +152,8 @@ class ClientHandler:
         """
         answers: {"id вопроса": "ответ"}
         Вопросы с вариантами проверяются здесь же, на сервере
-        Открытые ответы сохраняются, баллы за них не считаются
+        Открытые ответы проверяет AI-тьютор (если он включён),
+        в общий счёт score/total они не входят
         """
         lesson = self._find_lesson(get_int(data, "lesson_id"))
         answers = data.get("answers")
@@ -177,16 +179,41 @@ class ClientHandler:
                     score += 1
                 results.append({"question_id": q["id"], "correct": correct})
             else:
-                # открытый вопрос: правильность пока неизвестна
-                results.append({"question_id": q["id"], "correct": None})
+                # открытый вопрос: "correct" здесь не ставим, оценку даст AI
+                item = {"question_id": q["id"], "correct": None, "ai": None}
+                results.append(item)
                 if answer:
-                    open_answers.append((q["id"], answer))
+                    open_answers.append((q, answer, item))
+
+        ai_results = self._check_open_answers(open_answers)
 
         attempt_id = self.db.save_attempt(user["id"], lesson["id"], score, total)
-        for question_id, answer in open_answers:
-            self.db.save_open_answer(attempt_id, question_id, answer)
+        for (q, answer, item), ai in zip(open_answers, ai_results):
+            item["ai"] = ai
+            if ai is None:
+                self.db.save_open_answer(attempt_id, q["id"], answer)
+            else:
+                self.db.save_open_answer(attempt_id, q["id"], answer, ai["score"], ai["feedback"])
 
         return ok({"score": score, "total": total, "results": results})
+
+    def _check_open_answers(self, open_answers):
+        """
+        Отправляет открытые ответы AI-тьютору и возвращает список оценок
+        (оценка или None для каждого ответа, в том же порядке)
+        Ответы проверяются параллельно, в нескольких потоках:
+        запрос к API идёт несколько секунд, и ждать их по очереди долго
+        """
+        if self.ai_tutor is None or not self.ai_tutor.enabled or not open_answers:
+            return [None] * len(open_answers)
+
+        def check_one(entry):
+            q, answer, _ = entry
+            return self.ai_tutor.check(q["text"], q["correct_answer"], answer)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            # map сохраняет порядок: i-я оценка относится к i-му ответу
+            return list(pool.map(check_one, open_answers))
 
     def cmd_my_progress(self, data, user, request):
         # user["id"] берётся из сессии, а не из запроса:

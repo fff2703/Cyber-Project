@@ -13,7 +13,7 @@ import threading
 from common.protocol import ProtocolError, send_message, recv_message
 
 # сколько секунд ждём ответа сервера
-RESPONSE_TIMEOUT = 15
+RESPONSE_TIMEOUT = 40  # с AI проверка теста может занять до ~20 секунд
 
 # имя из сертификата сервера (см. tools/gen_cert.py)
 SERVER_NAME = "localhost"

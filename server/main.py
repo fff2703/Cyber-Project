@@ -10,6 +10,7 @@ import os
 import sys
 
 from common.config import Config
+from server.ai_tutor import AITutor
 from server.auth import AuthManager
 from server.client_handler import ClientHandler
 from server.database import Database
@@ -57,9 +58,16 @@ def main():
     # один SessionManager на весь сервер: его делят все потоки клиентов
     sessions = SessionManager()
 
+    # AI-тьютор: без LLM_API_KEY в .env он выключен, остальное работает как обычно
+    ai_tutor = AITutor(config.llm_api_key)
+    if ai_tutor.enabled:
+        log.info("AI tutor is enabled")
+    else:
+        log.info("AI tutor is disabled (no LLM_API_KEY in .env)")
+
     def make_handler(sock, addr):
         """Сервер вызывает эту функцию для каждого нового клиента"""
-        return ClientHandler(sock, addr, db, auth, sessions)
+        return ClientHandler(sock, addr, db, auth, sessions, ai_tutor)
 
     server = Server(config, make_handler)
     try:

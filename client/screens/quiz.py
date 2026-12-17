@@ -92,8 +92,17 @@ class QuizScreen(BaseScreen):
                 label.configure(text="Correct", text_color=theme.SUCCESS_TEXT)
             elif item["correct"] is False:
                 label.configure(text="Wrong", text_color=theme.ERROR_TEXT)
+            elif item.get("ai"):
+                # открытый вопрос, который проверил AI-тьютор
+                ai = item["ai"]
+                text = f"AI score: {ai['score']}/10. {ai['feedback']}"
+                if ai["weak_topic"].lower() != "none":
+                    text += f"\nReview: {ai['weak_topic']}"
+                color = theme.SUCCESS_TEXT if ai["correct"] else theme.ERROR_TEXT
+                label.configure(text=text, text_color=color, wraplength=650, justify="left")
             else:
-                label.configure(text="Answer saved, it is not scored automatically",
+                # AI выключен или не ответил: ответ всё равно сохранён
+                label.configure(text="Answer saved. AI check is not available right now",
                                 text_color=theme.MUTED_TEXT)
 
         score, total = data["score"], data["total"]
