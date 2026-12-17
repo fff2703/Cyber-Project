@@ -135,6 +135,7 @@ webshield/
 | `my_progress` | student | свои попытки |
 | `create_lesson` / `update_lesson` / `delete_lesson` | teacher | CRUD уроков |
 | `create_question` / `update_question` / `delete_question` | teacher | CRUD вопросов |
+| `list_questions` | teacher | вопросы урока с правильными ответами (для редактирования) |
 | `list_results` | teacher | результаты всех учеников |
 | `ai_check_answer` | student | проверка открытого ответа AI (этап 7) |
 

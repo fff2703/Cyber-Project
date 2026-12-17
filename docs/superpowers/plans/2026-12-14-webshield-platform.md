@@ -186,14 +186,14 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 ### Task 6: ClientHandler и все команды
 
 **Files:**
-- Create: `server/client_handler.py`
+- Create: `server/client_handler.py`, `server/validation.py` (`RequestError`, `get_str`, `get_int`, `get_options`, `get_question_fields`, лимиты длин)
 - Modify: `server/main.py` (подключить настоящий handler)
 - Test: `tests/test_commands.py`
 
 **Interfaces:**
 - Consumes: всё из Tasks 1–5
 - Produces `class ClientHandler(sock, addr, db, auth, sessions, ai_tutor=None)`:
-  - `run() -> None`: цикл `recv_message` -> `dispatch` -> `send_message`; `ProtocolError` с `MSG_TOO_LARGE` закрывает соединение, остальные возвращают ошибку; любое другое исключение -> `SERVER_ERROR` в лог, соединение закрывается, сервер живёт
+  - `run() -> None`: цикл `recv_message` -> `dispatch` -> `send_message`; `ProtocolError` с `MSG_TOO_LARGE` закрывает соединение, остальные возвращают ошибку; любое другое исключение в команде -> подробности в лог, клиенту `SERVER_ERROR` без деталей, соединение продолжает работать
   - `dispatch(request: dict) -> dict`
   - таблица `COMMANDS = {cmd: (method, required_role)}`, `required_role` одно из `None` (без токена), `"any"`, `"student"`, `"teacher"`
 - Команды и поля `data` (по разделу 8 спецификации):
@@ -206,6 +206,8 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
   - `my_progress {}` -> `{attempts}`
   - `create_lesson / update_lesson / delete_lesson`, `create_question / update_question / delete_question` -> `{id}` или `{}`; несуществующий id -> `NOT_FOUND`
   - `list_results {}` -> `{attempts}` всех учеников
+  - `list_questions {lesson_id}` (teacher) -> `{questions}` с правильными ответами, нужно для редактора вопросов
+  - в `submit_quiz` баллы считаются только по `choice`; `total` = число вопросов `choice`; у `open` в results `correct: null`
 - Валидация полей: обязательные ключи, типы, `title` ≤ 100, `content` ≤ 20000, `text` ≤ 1000, иначе `BAD_REQUEST`.
 
 - [ ] **Step 1: Падающие тесты** (вызов `dispatch` напрямую, без сети):

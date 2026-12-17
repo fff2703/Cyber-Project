@@ -10,8 +10,8 @@ import os
 import sys
 
 from common.config import Config
-from common.protocol import recv_message, send_message, error
 from server.auth import AuthManager
+from server.client_handler import ClientHandler
 from server.database import Database
 from server.seed import seed
 from server.server import Server
@@ -31,23 +31,6 @@ def setup_logging():
             logging.StreamHandler(),
         ],
     )
-
-
-class TemporaryHandler:
-    """
-    ВРЕМЕННЫЙ обработчик до этапа 6: на любой запрос отвечает,
-    что команда неизвестна. На этапе 6 его заменит ClientHandler
-    """
-
-    def __init__(self, sock, addr):
-        self.sock = sock
-
-    def run(self):
-        while True:
-            request = recv_message(self.sock)
-            if request is None:
-                return
-            send_message(self.sock, error("UNKNOWN_CMD", "Commands are not ready yet"))
 
 
 def main():
@@ -71,9 +54,14 @@ def main():
         log.error("Configuration error: %s", e)
         sys.exit(1)
 
-    sessions = SessionManager()  # понадобится обработчику на этапе 6
+    # один SessionManager на весь сервер: его делят все потоки клиентов
+    sessions = SessionManager()
 
-    server = Server(config, TemporaryHandler)
+    def make_handler(sock, addr):
+        """Сервер вызывает эту функцию для каждого нового клиента"""
+        return ClientHandler(sock, addr, db, auth, sessions)
+
+    server = Server(config, make_handler)
     try:
         server.start()
     except KeyboardInterrupt:
