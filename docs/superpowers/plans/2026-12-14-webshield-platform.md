@@ -167,7 +167,10 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
 - Produces:
   - `tools/gen_cert.py`: самоподписанный RSA 2048, CN и SAN `localhost`, срок 365 дней, пишет `certs/server.crt` и `certs/server.key`
   - `class Server(config: Config, handler_factory)`: `start() -> None` (блокирующий accept-цикл), `start_in_thread() -> threading.Thread`, `stop() -> None`, `port: int` (реальный порт, нужно для `port=0` в тестах)
-  - `server/seed.py`: `seed(db, auth, config) -> None` создаёт учителя из `.env` и 3 стартовых урока (SQL Injection, XSS, Secure coding) по 3 вопроса, если БД пустая
+  - `server/seed.py`: `seed(db, auth, config) -> None` создаёт учителя из `.env` (без `ADMIN_PASSWORD` -> `ValueError`) и 3 стартовых урока (SQL Injection, XSS, Secure Password Storage), в каждом 2 вопроса `choice` и 1 `open`, если уроков ещё нет
+  - TLS handshake выполняется в потоке клиента, а не в accept-цикле: молчащий клиент не блокирует остальных
+  - `accept` с таймаутом 1 с, чтобы `stop()` и Ctrl+C срабатывали (в том числе в Windows)
+  - `server/main.py` до Task 6 использует временный `TemporaryHandler`, который отвечает `UNKNOWN_CMD`
   - логирование в `logs/server.log` через `logging` (подключение, отключение, ошибки)
 
 - [ ] **Step 1: Падающий тест** (фикстура генерирует сертификат в `tmp_path`):
