@@ -7,44 +7,13 @@ import threading
 
 import pytest
 
-from common.config import Config
 from common.protocol import MAX_MESSAGE_SIZE, send_message, recv_message
-from server.auth import AuthManager
-from server.client_handler import ClientHandler
-from server.database import Database
-from server.seed import seed
-from server.server import Server
-from server.sessions import SessionManager
-from tools.gen_cert import generate_cert
 
 
 @pytest.fixture
-def server(tmp_path):
-    cert = str(tmp_path / "server.crt")
-    key = str(tmp_path / "server.key")
-    generate_cert(cert, key)
-
-    config = Config()
-    config.host = "127.0.0.1"
-    config.port = 0
-    config.cert_file, config.key_file = cert, key
-    config.admin_username = "teacher"
-    config.admin_password = "teacherpass1"
-
-    db = Database(str(tmp_path / "test.db"))
-    db.init_schema()
-    auth = AuthManager(db, pepper="test-pepper")
-    sessions = SessionManager()
-    seed(db, auth, config)
-
-    def make_handler(sock, addr):
-        return ClientHandler(sock, addr, db, auth, sessions)
-
-    srv = Server(config, make_handler)
-    srv.start_in_thread()
-    srv.cafile = cert
-    yield srv
-    srv.stop()
+def server(live_server):
+    # сам сервер создаётся в conftest.py
+    return live_server
 
 
 def connect(srv):

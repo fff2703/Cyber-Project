@@ -243,6 +243,10 @@ def test_closed_mid_body():  # заголовок 10, тело 3 байта, clo
   - `request(cmd: str, data: dict | None = None) -> dict` (подставляет сохранённый токен, под `threading.Lock`, чтобы два потока GUI не перемешали сообщения)
   - `token: str | None`, `role: str | None`, `username: str | None` (заполняются после успешного `login`, очищаются после `logout` и `SESSION_EXPIRED`)
   - `class ConnectionLost(Exception)` при обрыве
+  - `request` сам вызывает `connect()`, если соединения нет; после `ConnectionLost` токен сохраняется, следующий запрос переподключается
+  - `connect()`: сервер недоступен -> `ConnectionLost`; чужой сертификат -> `ssl.SSLCertVerificationError` пробрасывается как есть
+  - имя для проверки сертификата всегда `localhost` (`SERVER_NAME`), поэтому подключение по IP в локальной сети тоже проходит проверку
+  - тестовый сервер вынесен в фикстуру `live_server` в `tests/conftest.py`
 
 - [ ] **Step 1: Падающие тесты** против настоящего сервера из фикстуры Task 6: `test_login_sets_token`, `test_logout_clears_token`, `test_wrong_cafile_fails` (чужой сертификат -> `ssl.SSLCertVerificationError`, это и есть защита от MITM), `test_server_down_raises_connection_lost`
 - [ ] **Step 2: Запустить** -> FAIL
