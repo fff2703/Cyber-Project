@@ -16,7 +16,7 @@ class LoginScreen(BaseScreen):
         ctk.CTkLabel(card, text=theme.APP_NAME, font=theme.title_font()).pack(
             padx=60, pady=(40, 5)
         )
-        ctk.CTkLabel(card, text="Learn web security step by step",
+        ctk.CTkLabel(card, text="SQL Injection, XSS and password storage: lessons and quizzes",
                      text_color=theme.MUTED_TEXT).pack(pady=(0, 25))
 
         self.username = ctk.CTkEntry(card, width=300, placeholder_text="Username")
