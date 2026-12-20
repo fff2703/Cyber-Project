@@ -106,3 +106,5 @@ docs/      архитектура, таблица проверок, дизайн
 ```
 
 Логи сервера пишутся в `logs/server.log`, база данных в `webshield.db`.
+
+Шрифт заголовков Space Grotesk лежит в `client/fonts/` и подгружается программой сама, устанавливать его не нужно. Лицензия SIL Open Font License (`client/fonts/OFL.txt`).

@@ -13,7 +13,7 @@
     "border_color": "#DDE1E6"
   },
   "CTkButton": {
-    "corner_radius": 0,
+    "corner_radius": 4,
     "border_width": 0,
     "fg_color": "#0F6B5A",
     "hover_color": "#0B5347",
@@ -110,7 +110,7 @@
     "button_hover_color": "#C9CED5"
   },
   "CTkSegmentedButton": {
-    "corner_radius": 0,
+    "corner_radius": 4,
     "border_width": 1,
     "fg_color": "#5F6B7A",
     "selected_color": "#0F6B5A",

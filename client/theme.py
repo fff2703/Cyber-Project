@@ -2,7 +2,7 @@
 Цвета, шрифты и стили интерфейса в одном месте, чтобы все экраны выглядели одинаково
 
 Стиль: светлый и спокойный. Белые карточки с тонкой серой рамкой на светло-сером фоне,
-прямые углы, один акцентный цвет (тёмный сине-зелёный) для главных кнопок,
+прямые углы у карточек, слегка скруглённые кнопки, один акцентный цвет (тёмный сине-зелёный) для главных кнопок,
 без градиентов и лишних цветов
 
 Цвета всех стандартных виджетов (кнопки, поля ввода, прокрутка) заданы в файле
@@ -17,6 +17,11 @@ APP_NAME = "WebShield Academy"
 
 THEME_FILE = os.path.join(os.path.dirname(__file__), "webshield_theme.json")
 
+# шрифт заголовков и кнопок лежит в проекте, ставить его в систему не нужно
+# лицензия SIL Open Font License, текст в client/fonts/OFL.txt
+HEADING_FONT_FILE = os.path.join(os.path.dirname(__file__), "fonts", "SpaceGrotesk-Bold.ttf")
+HEADING_FAMILY = "Space Grotesk"
+
 # ---------- цвета ----------
 
 BACKGROUND = "#F4F5F7"     # фон окна
@@ -27,7 +32,8 @@ HOVER = "#EBEEF1"          # наведение на второстепенну�
 
 TEXT = "#1B1F24"
 MUTED_TEXT = "#5F6B7A"     # подписи и пояснения
-ACCENT = "#0F6B5A"         # главный цвет: главные кнопки
+ACCENT = "#0F6B5A"         # главный цвет: главные кнопки, полоса сверху, метки тем
+ACCENT_SOFT = "#E2F0EC"    # бледный фон для метки темы урока
 
 SUCCESS_TEXT = "#16794C"
 ERROR_TEXT = "#B42318"
@@ -65,26 +71,54 @@ DANGER_BUTTON = {
 }
 
 
+def add_accent_strip(parent):
+    """Тонкая полоса акцентного цвета во всю ширину, сверху экрана или карточки"""
+    strip = ctk.CTkFrame(parent, height=3, corner_radius=0, fg_color=ACCENT)
+    strip.pack(fill="x", side="top")
+    return strip
+
+
+def button(parent, **kwargs):
+    """
+    Кнопка со шрифтом заголовков
+    Используется вместо ctk.CTkButton: theme.button(card, text="Save", command=...)
+    """
+    kwargs.setdefault("font", button_font())
+    return ctk.CTkButton(parent, **kwargs)
+
+
 def apply_theme():
     # приложение всегда светлое, тёмная тема ОС не влияет
     ctk.set_appearance_mode("light")
     ctk.set_default_color_theme(THEME_FILE)
+    # подгружаем шрифт из файла только для этой программы
+    # если не получилось (например, на macOS), Tkinter молча возьмёт системный шрифт
+    ctk.FontManager.load_font(HEADING_FONT_FILE)
 
 
 # ---------- шрифты ----------
 # шрифты создаются функциями: CTkFont можно создать только после окна
-# семейство шрифта (Segoe UI на Windows) задано в webshield_theme.json
+# заголовки, названия и кнопки: Space Grotesk
+# обычный текст: системный шрифт из webshield_theme.json (Segoe UI на Windows)
 
 def title_font():
-    return ctk.CTkFont(size=24, weight="bold")
+    return ctk.CTkFont(family=HEADING_FAMILY, size=26, weight="bold")
 
 
 def heading_font():
-    return ctk.CTkFont(size=16, weight="bold")
+    return ctk.CTkFont(family=HEADING_FAMILY, size=17, weight="bold")
 
 
 def bold_font():
-    return ctk.CTkFont(size=14, weight="bold")
+    return ctk.CTkFont(family=HEADING_FAMILY, size=15, weight="bold")
+
+
+def button_font():
+    return ctk.CTkFont(family=HEADING_FAMILY, size=13, weight="bold")
+
+
+def small_bold_font():
+    return ctk.CTkFont(family=HEADING_FAMILY, size=11, weight="bold")
 
 
 def text_font():

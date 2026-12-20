@@ -17,7 +17,7 @@ class QuestionsScreen(BaseScreen):
 
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.pack(fill="x", padx=20, pady=(15, 0))
-        ctk.CTkButton(toolbar, text="New question", command=lambda: self.open_editor(None)).pack(
+        theme.button(toolbar, text="New question", command=lambda: self.open_editor(None)).pack(
             side="left"
         )
 
@@ -53,12 +53,12 @@ class QuestionsScreen(BaseScreen):
         ctk.CTkLabel(info, text=f"{kind}    Answer: {shorten(question['correct_answer'], 60)}",
                      text_color=theme.MUTED_TEXT, anchor="w").pack(fill="x")
 
-        ctk.CTkButton(
+        theme.button(
             row, text="Delete", width=80,
             **theme.DANGER_BUTTON,
             command=lambda: self.delete_question(question),
         ).pack(side="right", padx=(5, 15))
-        ctk.CTkButton(
+        theme.button(
             row, text="Edit", width=80,
             command=lambda: self.open_editor(question), **theme.SECONDARY_BUTTON,
         ).pack(side="right", padx=5)

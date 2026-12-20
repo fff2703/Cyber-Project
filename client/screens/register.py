@@ -11,6 +11,7 @@ class RegisterScreen(BaseScreen):
 
         card = ctk.CTkFrame(self, **theme.CARD_STYLE)
         card.place(relx=0.5, rely=0.5, anchor="center")
+        theme.add_accent_strip(card)
 
         ctk.CTkLabel(card, text="Create account", font=theme.title_font(), anchor="w").pack(
             fill="x", padx=40, pady=(36, 2)
@@ -25,13 +26,13 @@ class RegisterScreen(BaseScreen):
         self.password = self.add_field(card, "Password", show="*")
         self.confirm = self.add_field(card, "Repeat password", show="*")
 
-        self.register_button = ctk.CTkButton(
+        self.register_button = theme.button(
             card, text="Create account", width=300, height=36, command=self.register
         )
         self.register_button.pack(padx=40, pady=(22, 5))
         self.status = self.add_status(card, wraplength=300)
 
-        ctk.CTkButton(
+        theme.button(
             card, text="Back to log in", width=300, height=36,
             **theme.SECONDARY_BUTTON,
             command=lambda: self.app.show_login(),

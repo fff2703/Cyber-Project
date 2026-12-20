@@ -22,12 +22,14 @@ class BaseScreen(ctk.CTkFrame):
         back - функция, которая вызывается кнопкой "назад" (или None)
         """
         # белая полоса шапки и тонкая линия под ней
+        # тонкая акцентная полоса над шапкой
+        theme.add_accent_strip(self)
         header = ctk.CTkFrame(self, height=56, corner_radius=0, fg_color=theme.SURFACE)
         header.pack(fill="x")
         ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=theme.BORDER).pack(fill="x")
 
         if back is not None:
-            ctk.CTkButton(header, text="< Back", width=80, command=back,
+            theme.button(header, text="< Back", width=80, command=back,
                           **theme.SECONDARY_BUTTON).pack(side="left", padx=(20, 0), pady=12)
 
         ctk.CTkLabel(header, text=title, font=theme.heading_font()).pack(
@@ -35,7 +37,7 @@ class BaseScreen(ctk.CTkFrame):
         )
 
         if self.app.conn.username is not None:
-            ctk.CTkButton(
+            theme.button(
                 header, text="Log out", width=80, command=self.app.logout,
                 **theme.SECONDARY_BUTTON,
             ).pack(side="right", padx=20, pady=12)

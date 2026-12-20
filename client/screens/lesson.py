@@ -21,7 +21,7 @@ class LessonScreen(BaseScreen):
         self.content = ctk.CTkTextbox(self, font=theme.text_font(), wrap="word", border_spacing=14)
         self.content.pack(fill="both", expand=True, padx=30, pady=10)
 
-        self.quiz_button = ctk.CTkButton(
+        self.quiz_button = theme.button(
             self, text="Take the quiz", height=40, state="disabled", command=self.open_quiz
         )
         self.quiz_button.pack(pady=(5, 25))

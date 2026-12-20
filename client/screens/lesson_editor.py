@@ -41,7 +41,7 @@ class LessonEditorScreen(BaseScreen):
         self.content.grid(row=3, column=1, sticky="nsew", pady=5)
 
         self.status = self.add_status()
-        self.save_button = ctk.CTkButton(self, text="Save", height=40, command=self.save)
+        self.save_button = theme.button(self, text="Save", height=40, command=self.save)
         self.save_button.pack(pady=(0, 20))
 
         if lesson_id is not None:

@@ -21,7 +21,7 @@ class QuizScreen(BaseScreen):
         self.list_frame = ctk.CTkScrollableFrame(self)
         self.list_frame.pack(fill="both", expand=True, padx=20, pady=10)
 
-        self.submit_button = ctk.CTkButton(
+        self.submit_button = theme.button(
             self, text="Submit answers", height=40, state="disabled", command=self.submit
         )
         self.submit_button.pack(pady=(0, 20))

@@ -12,6 +12,7 @@ class LoginScreen(BaseScreen):
         # карточка по центру экрана
         card = ctk.CTkFrame(self, **theme.CARD_STYLE)
         card.place(relx=0.5, rely=0.5, anchor="center")
+        theme.add_accent_strip(card)
 
         # заголовок и подзаголовок выровнены по левому краю, как текст в документе
         ctk.CTkLabel(card, text=theme.APP_NAME, font=theme.title_font(), anchor="w").pack(
@@ -23,14 +24,14 @@ class LoginScreen(BaseScreen):
         self.username = self.add_field(card, "Username")
         self.password = self.add_field(card, "Password", show="*")
 
-        self.login_button = ctk.CTkButton(card, text="Log in", width=300, height=36, command=self.login)
+        self.login_button = theme.button(card, text="Log in", width=300, height=36, command=self.login)
         self.login_button.pack(padx=40, pady=(22, 5))
 
         self.status = self.add_status(card, wraplength=300)
         if message:
             self.set_status(self.status, message, is_error=True)
 
-        ctk.CTkButton(
+        theme.button(
             card, text="Create a student account", width=300, height=36,
             command=self.open_register, **theme.SECONDARY_BUTTON,
         ).pack(padx=40, pady=(5, 36))

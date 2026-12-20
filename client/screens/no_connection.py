@@ -36,7 +36,7 @@ class NoConnectionScreen(BaseScreen):
             padx=40, pady=(5, 20)
         )
 
-        ctk.CTkButton(card, text="Try again", width=250, command=self.try_again).pack(
+        theme.button(card, text="Try again", width=250, command=self.try_again).pack(
             pady=(0, 40)
         )
 

@@ -15,8 +15,8 @@ class TeacherHomeScreen(BaseScreen):
 
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.pack(fill="x", padx=20, pady=(15, 0))
-        ctk.CTkButton(toolbar, text="New lesson", command=self.new_lesson).pack(side="left")
-        ctk.CTkButton(toolbar, text="Student results", command=self.open_results,
+        theme.button(toolbar, text="New lesson", command=self.new_lesson).pack(side="left")
+        theme.button(toolbar, text="Student results", command=self.open_results,
                       **theme.SECONDARY_BUTTON).pack(
             side="left", padx=10
         )
@@ -52,16 +52,16 @@ class TeacherHomeScreen(BaseScreen):
         )
 
         # кнопки справа налево: Delete, Questions, Edit
-        ctk.CTkButton(
+        theme.button(
             row, text="Delete", width=80,
             **theme.DANGER_BUTTON,
             command=lambda: self.delete_lesson(lesson),
         ).pack(side="right", padx=(5, 15))
-        ctk.CTkButton(
+        theme.button(
             row, text="Questions", width=100,
             command=lambda: self.open_questions(lesson), **theme.SECONDARY_BUTTON,
         ).pack(side="right", padx=5)
-        ctk.CTkButton(
+        theme.button(
             row, text="Edit", width=80,
             command=lambda: self.edit_lesson(lesson["id"]), **theme.SECONDARY_BUTTON,
         ).pack(side="right", padx=5)
