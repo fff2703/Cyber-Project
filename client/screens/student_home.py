@@ -13,7 +13,8 @@ class StudentHomeScreen(BaseScreen):
 
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.pack(fill="x", padx=20, pady=(15, 0))
-        ctk.CTkButton(toolbar, text="My progress", command=self.open_progress).pack(side="left")
+        ctk.CTkButton(toolbar, text="My progress", command=self.open_progress,
+                      **theme.SECONDARY_BUTTON).pack(side="left")
 
         self.status = self.add_status()
         self.list_frame = ctk.CTkScrollableFrame(self)
@@ -46,12 +47,18 @@ class StudentHomeScreen(BaseScreen):
             self.add_lesson_card(lesson, best.get(lesson["id"]))
 
     def add_lesson_card(self, lesson, best_result):
-        card = ctk.CTkFrame(self.list_frame, fg_color=theme.CARD, corner_radius=10)
+        card = ctk.CTkFrame(self.list_frame, **theme.CARD_STYLE)
         card.pack(fill="x", pady=6, padx=5)
 
         info = ctk.CTkFrame(card, fg_color="transparent")
         info.pack(side="left", fill="x", expand=True, padx=15, pady=12)
         ctk.CTkLabel(info, text=lesson["title"], font=theme.heading_font(), anchor="w").pack(fill="x")
+
+        # строка под названием: тема серым, результат своим цветом
+        meta = ctk.CTkFrame(info, fg_color="transparent")
+        meta.pack(fill="x")
+        ctk.CTkLabel(meta, text=f"Topic: {lesson['topic']}",
+                     text_color=theme.MUTED_TEXT).pack(side="left")
 
         if best_result is None:
             result_text, color = "Not taken yet", theme.MUTED_TEXT
@@ -59,8 +66,7 @@ class StudentHomeScreen(BaseScreen):
             score, total = best_result
             result_text = f"Best result: {score}/{total}"
             color = theme.SUCCESS_TEXT if score == total else theme.ERROR_TEXT
-        ctk.CTkLabel(info, text=f"Topic: {lesson['topic']}    {result_text}",
-                     text_color=color, anchor="w").pack(fill="x")
+        ctk.CTkLabel(meta, text=result_text, text_color=color).pack(side="left", padx=20)
 
         ctk.CTkButton(
             card, text="Open", width=100,

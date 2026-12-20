@@ -14,7 +14,7 @@ class NoConnectionScreen(BaseScreen):
     def __init__(self, app, message, cert_error=False):
         super().__init__(app)
 
-        card = ctk.CTkFrame(self, fg_color=theme.CARD, corner_radius=15)
+        card = ctk.CTkFrame(self, **theme.CARD_STYLE)
         card.place(relx=0.5, rely=0.5, anchor="center")
 
         if cert_error:

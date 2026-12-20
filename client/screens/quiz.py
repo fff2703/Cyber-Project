@@ -45,7 +45,7 @@ class QuizScreen(BaseScreen):
         self.submit_button.configure(state="normal")
 
     def add_question(self, number, question):
-        card = ctk.CTkFrame(self.list_frame, fg_color=theme.CARD, corner_radius=10)
+        card = ctk.CTkFrame(self.list_frame, **theme.CARD_STYLE)
         card.pack(fill="x", pady=8, padx=5)
 
         ctk.CTkLabel(card, text=f"{number}. {question['text']}", font=theme.bold_font(),

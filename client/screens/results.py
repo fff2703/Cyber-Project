@@ -1,5 +1,7 @@
 import customtkinter as ctk
 
+from client import theme
+
 from client.screens.base import BaseScreen
 
 
@@ -10,7 +12,7 @@ class ResultsScreen(BaseScreen):
         super().__init__(app)
         self.add_header("Student results", back=self.app.show_home)
 
-        self.table = ctk.CTkScrollableFrame(self)
+        self.table = ctk.CTkScrollableFrame(self, **theme.CARD_STYLE)
         self.table.pack(fill="both", expand=True, padx=20, pady=20)
 
         self.app.run_request("list_results", on_success=self.on_results)

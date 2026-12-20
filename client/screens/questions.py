@@ -42,7 +42,7 @@ class QuestionsScreen(BaseScreen):
             self.add_question_row(number, question)
 
     def add_question_row(self, number, question):
-        row = ctk.CTkFrame(self.list_frame, fg_color=theme.CARD, corner_radius=10)
+        row = ctk.CTkFrame(self.list_frame, **theme.CARD_STYLE)
         row.pack(fill="x", pady=5, padx=5)
 
         kind = "Choice" if question["kind"] == "choice" else "Open"
@@ -55,12 +55,12 @@ class QuestionsScreen(BaseScreen):
 
         ctk.CTkButton(
             row, text="Delete", width=80,
-            fg_color=theme.DANGER, hover_color=theme.DANGER_HOVER,
+            **theme.DANGER_BUTTON,
             command=lambda: self.delete_question(question),
         ).pack(side="right", padx=(5, 15))
         ctk.CTkButton(
             row, text="Edit", width=80,
-            command=lambda: self.open_editor(question),
+            command=lambda: self.open_editor(question), **theme.SECONDARY_BUTTON,
         ).pack(side="right", padx=5)
 
     def delete_question(self, question):
