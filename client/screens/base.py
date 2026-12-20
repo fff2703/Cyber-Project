@@ -22,8 +22,6 @@ class BaseScreen(ctk.CTkFrame):
         back - функция, которая вызывается кнопкой "назад" (или None)
         """
         # белая полоса шапки и тонкая линия под ней
-        # тонкая акцентная полоса над шапкой
-        theme.add_accent_strip(self)
         header = ctk.CTkFrame(self, height=56, corner_radius=0, fg_color=theme.SURFACE)
         header.pack(fill="x")
         ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=theme.BORDER).pack(fill="x")
@@ -36,11 +34,18 @@ class BaseScreen(ctk.CTkFrame):
             side="left", padx=20, pady=12
         )
 
+        # логотип в правом верхнем углу: значок и название
+        # side="right" ставит элементы справа налево, поэтому логотип идёт первым
+        ctk.CTkLabel(
+            header, text=" WebShield", image=theme.logo_image(30),
+            compound="left", font=theme.heading_font(),
+        ).pack(side="right", padx=(10, 20), pady=12)
+
         if self.app.conn.username is not None:
             theme.button(
                 header, text="Log out", width=80, command=self.app.logout,
                 **theme.SECONDARY_BUTTON,
-            ).pack(side="right", padx=20, pady=12)
+            ).pack(side="right", padx=10, pady=12)
 
             user_text = f"{self.app.conn.username}  ·  {self.app.conn.role}"
             ctk.CTkLabel(header, text=user_text, text_color=theme.MUTED_TEXT).pack(

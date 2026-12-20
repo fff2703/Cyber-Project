@@ -12,6 +12,7 @@ webshield_theme.json. Здесь только то, что экраны испо
 import os
 
 import customtkinter as ctk
+from PIL import Image
 
 APP_NAME = "WebShield Academy"
 
@@ -22,17 +23,20 @@ THEME_FILE = os.path.join(os.path.dirname(__file__), "webshield_theme.json")
 HEADING_FONT_FILE = os.path.join(os.path.dirname(__file__), "fonts", "SpaceGrotesk-Bold.ttf")
 HEADING_FAMILY = "Space Grotesk"
 
+# логотип: контур щита с буквой W (рисует tools/make_logo.py)
+LOGO_FILE = os.path.join(os.path.dirname(__file__), "assets", "logo.png")
+
 # ---------- цвета ----------
 
 BACKGROUND = "#F4F5F7"     # фон окна
 SURFACE = "#FFFFFF"        # карточки и шапка
-BORDER = "#DDE1E6"         # тонкие рамки и разделители
-BORDER_STRONG = "#B9C0C8"  # рамка второстепенных кнопок
+BORDER = "#C5CBD3"         # рамки карточек и разделители
+BORDER_STRONG = "#9AA3AE"  # рамки полей ввода и второстепенных кнопок
 HOVER = "#EBEEF1"          # наведение на второстепенную кнопку
 
 TEXT = "#1B1F24"
 MUTED_TEXT = "#5F6B7A"     # подписи и пояснения
-ACCENT = "#0F6B5A"         # главный цвет: главные кнопки, полоса сверху, метки тем
+ACCENT = "#0F6B5A"         # главный цвет: логотип, главные кнопки, метки тем
 ACCENT_SOFT = "#E2F0EC"    # бледный фон для метки темы урока
 
 SUCCESS_TEXT = "#16794C"
@@ -71,11 +75,13 @@ DANGER_BUTTON = {
 }
 
 
-def add_accent_strip(parent):
-    """Тонкая полоса акцентного цвета во всю ширину, сверху экрана или карточки"""
-    strip = ctk.CTkFrame(parent, height=3, corner_radius=0, fg_color=ACCENT)
-    strip.pack(fill="x", side="top")
-    return strip
+def logo_image(size):
+    """
+    Логотип нужного размера в пикселях для CTkLabel(image=...)
+    Картинка 256x256, CTkImage сам уменьшает её до size x size
+    """
+    picture = Image.open(LOGO_FILE)
+    return ctk.CTkImage(light_image=picture, size=(size, size))
 
 
 def button(parent, **kwargs):

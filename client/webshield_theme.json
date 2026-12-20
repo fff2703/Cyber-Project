@@ -10,7 +10,7 @@
     "border_width": 0,
     "fg_color": "#F4F5F7",
     "top_fg_color": "#F4F5F7",
-    "border_color": "#DDE1E6"
+    "border_color": "#C5CBD3"
   },
   "CTkButton": {
     "corner_radius": 4,
@@ -32,7 +32,7 @@
     "corner_radius": 0,
     "border_width": 1,
     "fg_color": "#FFFFFF",
-    "border_color": "#B9C0C8",
+    "border_color": "#9AA3AE",
     "text_color": "#1B1F24",
     "placeholder_text_color": "#8A939E"
   },
@@ -96,7 +96,7 @@
     "corner_radius": 0,
     "border_width": 1,
     "fg_color": "#FFFFFF",
-    "border_color": "#B9C0C8",
+    "border_color": "#9AA3AE",
     "button_color": "#B9C0C8",
     "button_hover_color": "#8A939E",
     "text_color": "#1B1F24",
@@ -124,7 +124,7 @@
     "corner_radius": 0,
     "border_width": 1,
     "fg_color": "#FFFFFF",
-    "border_color": "#B9C0C8",
+    "border_color": "#9AA3AE",
     "text_color": "#1B1F24",
     "scrollbar_button_color": "#E1E5EA",
     "scrollbar_button_hover_color": "#C9CED5"

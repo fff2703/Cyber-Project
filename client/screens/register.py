@@ -11,7 +11,6 @@ class RegisterScreen(BaseScreen):
 
         card = ctk.CTkFrame(self, **theme.CARD_STYLE)
         card.place(relx=0.5, rely=0.5, anchor="center")
-        theme.add_accent_strip(card)
 
         ctk.CTkLabel(card, text="Create account", font=theme.title_font(), anchor="w").pack(
             fill="x", padx=40, pady=(36, 2)

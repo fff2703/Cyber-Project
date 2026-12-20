@@ -12,10 +12,10 @@ class LoginScreen(BaseScreen):
         # карточка по центру экрана
         card = ctk.CTkFrame(self, **theme.CARD_STYLE)
         card.place(relx=0.5, rely=0.5, anchor="center")
-        theme.add_accent_strip(card)
 
         # заголовок и подзаголовок выровнены по левому краю, как текст в документе
-        ctk.CTkLabel(card, text=theme.APP_NAME, font=theme.title_font(), anchor="w").pack(
+        ctk.CTkLabel(card, text=" " + theme.APP_NAME, image=theme.logo_image(40), compound="left",
+                     font=theme.title_font(), anchor="w").pack(
             fill="x", padx=40, pady=(36, 2)
         )
         ctk.CTkLabel(card, text="Learn web security step by step",
