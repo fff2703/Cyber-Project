@@ -17,7 +17,7 @@ class QuestionsScreen(BaseScreen):
 
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.pack(fill="x", padx=20, pady=(15, 0))
-        ctk.CTkButton(toolbar, text="New question", command=lambda: self.open_editor(None)).pack(
+        theme.button(toolbar, text="New question", command=lambda: self.open_editor(None)).pack(
             side="left"
         )
 
@@ -42,7 +42,7 @@ class QuestionsScreen(BaseScreen):
             self.add_question_row(number, question)
 
     def add_question_row(self, number, question):
-        row = ctk.CTkFrame(self.list_frame, fg_color=theme.CARD, corner_radius=10)
+        row = ctk.CTkFrame(self.list_frame, **theme.CARD_STYLE)
         row.pack(fill="x", pady=5, padx=5)
 
         kind = "Choice" if question["kind"] == "choice" else "Open"
@@ -53,14 +53,14 @@ class QuestionsScreen(BaseScreen):
         ctk.CTkLabel(info, text=f"{kind}    Answer: {shorten(question['correct_answer'], 60)}",
                      text_color=theme.MUTED_TEXT, anchor="w").pack(fill="x")
 
-        ctk.CTkButton(
+        theme.button(
             row, text="Delete", width=80,
-            fg_color=theme.DANGER, hover_color=theme.DANGER_HOVER,
+            **theme.DANGER_BUTTON,
             command=lambda: self.delete_question(question),
         ).pack(side="right", padx=(5, 15))
-        ctk.CTkButton(
+        theme.button(
             row, text="Edit", width=80,
-            command=lambda: self.open_editor(question),
+            command=lambda: self.open_editor(question), **theme.SECONDARY_BUTTON,
         ).pack(side="right", padx=5)
 
     def delete_question(self, question):

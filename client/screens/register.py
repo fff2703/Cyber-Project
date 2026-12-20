@@ -9,36 +9,33 @@ class RegisterScreen(BaseScreen):
     def __init__(self, app):
         super().__init__(app)
 
-        card = ctk.CTkFrame(self, fg_color=theme.CARD, corner_radius=15)
+        card = ctk.CTkFrame(self, **theme.CARD_STYLE)
         card.place(relx=0.5, rely=0.5, anchor="center")
 
-        ctk.CTkLabel(card, text="Create account", font=theme.title_font()).pack(
-            padx=60, pady=(40, 5)
+        ctk.CTkLabel(card, text="Create account", font=theme.title_font(), anchor="w").pack(
+            fill="x", padx=40, pady=(36, 2)
         )
         ctk.CTkLabel(
             card,
             text="Username: 3-20 English letters, digits or _\nPassword: 8-64 characters",
-            text_color=theme.MUTED_TEXT,
-        ).pack(pady=(0, 20))
+            text_color=theme.MUTED_TEXT, anchor="w", justify="left",
+        ).pack(fill="x", padx=40, pady=(0, 10))
 
-        self.username = ctk.CTkEntry(card, width=300, placeholder_text="Username")
-        self.username.pack(pady=6)
-        self.password = ctk.CTkEntry(card, width=300, placeholder_text="Password", show="*")
-        self.password.pack(pady=6)
-        self.confirm = ctk.CTkEntry(card, width=300, placeholder_text="Repeat password", show="*")
-        self.confirm.pack(pady=6)
+        self.username = self.add_field(card, "Username")
+        self.password = self.add_field(card, "Password", show="*")
+        self.confirm = self.add_field(card, "Repeat password", show="*")
 
-        self.register_button = ctk.CTkButton(
-            card, text="Create account", width=300, command=self.register
+        self.register_button = theme.button(
+            card, text="Create account", width=300, height=36, command=self.register
         )
-        self.register_button.pack(pady=(15, 5))
+        self.register_button.pack(padx=40, pady=(22, 5))
         self.status = self.add_status(card, wraplength=300)
 
-        ctk.CTkButton(
-            card, text="Back to log in", width=300,
-            fg_color="transparent", border_width=1,
+        theme.button(
+            card, text="Back to log in", width=300, height=36,
+            **theme.SECONDARY_BUTTON,
             command=lambda: self.app.show_login(),
-        ).pack(pady=(5, 40))
+        ).pack(padx=40, pady=(5, 36))
 
         self.confirm.bind("<Return>", lambda event: self.register())
         self.username.focus()

@@ -13,14 +13,15 @@ class LessonScreen(BaseScreen):
         self.lesson = None
         self.header = self.add_header("Lesson", back=self.app.show_home)
 
-        self.title_label = ctk.CTkLabel(self, text="Loading...", font=theme.title_font())
-        self.title_label.pack(pady=(20, 10))
+        self.title_label = ctk.CTkLabel(self, text="Loading...", font=theme.title_font(), anchor="w")
+        self.title_label.pack(fill="x", padx=30, pady=(20, 10))
 
         # Textbox показывает текст как обычный текст: никакой HTML или код не выполняется
-        self.content = ctk.CTkTextbox(self, font=theme.text_font(), wrap="word")
+        # border_spacing - отступ текста от рамки
+        self.content = ctk.CTkTextbox(self, font=theme.text_font(), wrap="word", border_spacing=14)
         self.content.pack(fill="both", expand=True, padx=30, pady=10)
 
-        self.quiz_button = ctk.CTkButton(
+        self.quiz_button = theme.button(
             self, text="Take the quiz", height=40, state="disabled", command=self.open_quiz
         )
         self.quiz_button.pack(pady=(5, 25))

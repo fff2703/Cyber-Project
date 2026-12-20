@@ -21,7 +21,7 @@ class QuizScreen(BaseScreen):
         self.list_frame = ctk.CTkScrollableFrame(self)
         self.list_frame.pack(fill="both", expand=True, padx=20, pady=10)
 
-        self.submit_button = ctk.CTkButton(
+        self.submit_button = theme.button(
             self, text="Submit answers", height=40, state="disabled", command=self.submit
         )
         self.submit_button.pack(pady=(0, 20))
@@ -45,7 +45,7 @@ class QuizScreen(BaseScreen):
         self.submit_button.configure(state="normal")
 
     def add_question(self, number, question):
-        card = ctk.CTkFrame(self.list_frame, fg_color=theme.CARD, corner_radius=10)
+        card = ctk.CTkFrame(self.list_frame, **theme.CARD_STYLE)
         card.pack(fill="x", pady=8, padx=5)
 
         ctk.CTkLabel(card, text=f"{number}. {question['text']}", font=theme.bold_font(),

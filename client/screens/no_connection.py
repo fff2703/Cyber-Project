@@ -14,7 +14,7 @@ class NoConnectionScreen(BaseScreen):
     def __init__(self, app, message, cert_error=False):
         super().__init__(app)
 
-        card = ctk.CTkFrame(self, fg_color=theme.CARD, corner_radius=15)
+        card = ctk.CTkFrame(self, **theme.CARD_STYLE)
         card.place(relx=0.5, rely=0.5, anchor="center")
 
         if cert_error:
@@ -36,7 +36,7 @@ class NoConnectionScreen(BaseScreen):
             padx=40, pady=(5, 20)
         )
 
-        ctk.CTkButton(card, text="Try again", width=250, command=self.try_again).pack(
+        theme.button(card, text="Try again", width=250, command=self.try_again).pack(
             pady=(0, 40)
         )
 

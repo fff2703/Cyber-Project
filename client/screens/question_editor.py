@@ -60,7 +60,7 @@ class QuestionEditorScreen(BaseScreen):
         self.reference.pack(fill="x")
 
         self.status = self.add_status()
-        self.save_button = ctk.CTkButton(self, text="Save", height=40, command=self.save)
+        self.save_button = theme.button(self, text="Save", height=40, command=self.save)
         self.save_button.pack(pady=(0, 20))
 
         if question is None:
