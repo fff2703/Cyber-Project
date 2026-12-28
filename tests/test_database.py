@@ -85,64 +85,150 @@ def test_lessons_sorted_by_order(db, teacher_id):
     assert titles == ["First", "Second"]
 
 
-def test_question_crud(db, teacher_id):
-    lesson_id = db.create_lesson("XSS", "xss", "text", 1, teacher_id)
-    q_id = db.create_question(lesson_id, "choice", "What is XSS?", ["A", "B", "C"], "B")
+def test_lesson_video_url(db, teacher_id):
+    with_video = db.create_lesson("Loops", "loops", "text", 1, teacher_id, video_url="https://x")
+    without = db.create_lesson("Lists", "lists", "text", 2, teacher_id)
+    assert db.get_lesson(with_video)["video_url"] == "https://x"
+    # без аргумента ссылка пустая строка, а не None
+    assert db.get_lesson(without)["video_url"] == ""
+    assert db.list_lessons()[0]["video_url"] == "https://x"
 
-    questions = db.get_questions(lesson_id, include_answers=True)
-    assert len(questions) == 1
-    assert questions[0]["options"] == ["A", "B", "C"]
-    assert questions[0]["correct_answer"] == "B"
-
-    assert db.update_question(q_id, "What is XSS now?", ["A", "B"], "A") is True
-    q = db.get_questions(lesson_id, include_answers=True)[0]
-    assert q["text"] == "What is XSS now?"
-    assert q["options"] == ["A", "B"]
-    assert q["correct_answer"] == "A"
-
-    assert db.delete_question(q_id) is True
-    assert db.get_questions(lesson_id, include_answers=True) == []
+    db.update_lesson(without, "Lists", "lists", "text", 2, video_url="https://y")
+    assert db.get_lesson(without)["video_url"] == "https://y"
 
 
-def test_open_question_has_no_options(db, teacher_id):
-    lesson_id = db.create_lesson("XSS", "xss", "text", 1, teacher_id)
-    db.create_question(lesson_id, "open", "Explain XSS", None, "script in page")
-    q = db.get_questions(lesson_id, include_answers=True)[0]
-    assert q["options"] is None
+def make_task(db, lesson_id, tests=None, task_id=None):
+    """Создаёт (или меняет) задачу с тестами, возвращает её id"""
+    if tests is None:
+        tests = [
+            {"input": "2", "expected_output": "4", "is_hidden": False},
+            {"input": "5", "expected_output": "10", "is_hidden": True},
+        ]
+    return db.save_task(task_id, lesson_id, "Double", "Print n*2", "n = int(input())", 1, tests)
 
 
-def test_questions_hide_answers(db, teacher_id):
-    lesson_id = db.create_lesson("XSS", "xss", "text", 1, teacher_id)
-    db.create_question(lesson_id, "choice", "Q?", ["A", "B"], "A")
-    q = db.get_questions(lesson_id, include_answers=False)[0]
-    assert "correct_answer" not in q
+@pytest.fixture
+def lesson_id(db, teacher_id):
+    return db.create_lesson("Loops", "loops", "text", 1, teacher_id)
 
 
-def test_delete_lesson_cascades_questions(db, teacher_id):
-    lesson_id = db.create_lesson("XSS", "xss", "text", 1, teacher_id)
-    db.create_question(lesson_id, "choice", "Q?", ["A", "B"], "A")
-    db.delete_lesson(lesson_id)
-    # вопросы удалились вместе с уроком (ON DELETE CASCADE)
-    assert db.get_questions(lesson_id, include_answers=True) == []
+def test_save_task_creates_and_replaces_tests(db, lesson_id):
+    task_id = make_task(db, lesson_id)
+
+    task = db.get_task(task_id)
+    assert task["title"] == "Double"
+    assert task["starter_code"] == "n = int(input())"
+    assert [t["id"] for t in db.list_tasks(lesson_id)] == [task_id]
+
+    tests = db.get_tests(task_id)
+    assert len(tests) == 2
+    assert tests[0]["input"] == "2"
+    # в базе 0/1, наружу отдаём настоящий bool
+    assert tests[0]["is_hidden"] is False
+    assert tests[1]["is_hidden"] is True
+
+    # повторное сохранение с тем же id заменяет все старые тесты
+    same_id = make_task(db, lesson_id, [{"input": "1", "expected_output": "2", "is_hidden": False}], task_id)
+    assert same_id == task_id
+    tests = db.get_tests(task_id)
+    assert len(tests) == 1
+    assert tests[0]["expected_output"] == "2"
 
 
-def test_attempts(db, teacher_id):
+def test_delete_task(db, lesson_id):
+    task_id = make_task(db, lesson_id)
+    assert db.delete_task(task_id) is True
+    assert db.get_task(task_id) is None
+    assert db.get_tests(task_id) == []
+    assert db.delete_task(task_id) is False
+
+
+def test_delete_lesson_cascades_tasks_tests_submissions(db, lesson_id):
     student_id = db.create_user("sasha", b"h", b"s", "student")
-    lesson_id = db.create_lesson("XSS", "xss", "text", 1, teacher_id)
-    q_id = db.create_question(lesson_id, "open", "Explain", None, "ref")
+    task_id = make_task(db, lesson_id)
+    sub_id = db.save_submission(student_id, task_id, "print(4)", "hash", 1, 2, [])
 
-    attempt_id = db.save_attempt(student_id, lesson_id, 2, 3)
-    db.save_open_answer(attempt_id, q_id, "my answer")
+    db.delete_lesson(lesson_id)
+    # всё, что связано с уроком, удалилось вместе с ним (ON DELETE CASCADE)
+    assert db.get_task(task_id) is None
+    assert db.get_tests(task_id) == []
+    assert db.get_submission(sub_id) is None
 
-    mine = db.list_attempts(student_id)
+
+def test_submission_roundtrip(db, lesson_id):
+    student_id = db.create_user("sasha", b"h", b"s", "student")
+    task_id = make_task(db, lesson_id)
+    results = [{"n": 1, "passed": True}, {"n": 2, "passed": False}]
+    sub_id = db.save_submission(student_id, task_id, "print(4)", "abc", 1, 2, results)
+
+    sub = db.get_submission(sub_id)
+    assert sub["username"] == "sasha"
+    assert sub["task_title"] == "Double"
+    assert sub["lesson_id"] == lesson_id
+    assert sub["code"] == "print(4)"
+    assert (sub["passed"], sub["total"]) == (1, 2)
+    # results хранится как JSON-текст, а возвращается списком
+    assert sub["results"] == results
+    assert sub["ai_feedback"] is None
+    assert sub["teacher_comment"] is None
+
+    feedback = {"works": "a", "problem": "b", "hint": "c", "style": "d"}
+    assert db.set_ai_feedback(sub_id, feedback) is True
+    assert db.set_teacher_comment(sub_id, "Good job") is True
+    sub = db.get_submission(sub_id)
+    assert sub["ai_feedback"] == feedback
+    assert sub["teacher_comment"] == "Good job"
+
+    assert db.get_submission(9999) is None
+
+
+def test_find_feedback_by_hash(db, lesson_id):
+    student_id = db.create_user("sasha", b"h", b"s", "student")
+    task_id = make_task(db, lesson_id)
+    other_task = make_task(db, lesson_id)
+    feedback = {"works": "a", "problem": "", "hint": "c", "style": "d"}
+
+    # сдача без отзыва не считается
+    db.save_submission(student_id, task_id, "x", "same", 0, 2, [])
+    assert db.find_feedback(task_id, "same") is None
+
+    sub_id = db.save_submission(student_id, task_id, "x", "same", 0, 2, [])
+    db.set_ai_feedback(sub_id, feedback)
+    assert db.find_feedback(task_id, "same") == feedback
+    # другой хеш или другая задача: отзыва нет
+    assert db.find_feedback(task_id, "other") is None
+    assert db.find_feedback(other_task, "same") is None
+
+
+def test_best_results(db, lesson_id):
+    sasha = db.create_user("sasha", b"h", b"s", "student")
+    dana = db.create_user("dana", b"h", b"s", "student")
+    task_id = make_task(db, lesson_id)
+
+    db.save_submission(sasha, task_id, "a", "h1", 1, 3, [])
+    last = db.save_submission(sasha, task_id, "b", "h2", 3, 3, [])
+    db.save_submission(dana, task_id, "c", "h3", 2, 3, [])
+
+    mine = db.list_best_results(sasha)
     assert len(mine) == 1
-    assert mine[0]["score"] == 2
-    assert mine[0]["total"] == 3
-    assert mine[0]["username"] == "sasha"
-    assert mine[0]["lesson_title"] == "XSS"
+    row = mine[0]
+    assert row["username"] == "sasha"
+    assert row["task_title"] == "Double"
+    assert row["lesson_id"] == lesson_id
+    assert (row["best_passed"], row["total"], row["attempts"]) == (3, 3, 2)
+    assert row["last_submission_id"] == last
 
-    # без user_id возвращаются попытки всех учеников
-    assert len(db.list_attempts()) == 1
+    # без user_id: все ученики
+    assert {r["username"] for r in db.list_best_results()} == {"sasha", "dana"}
+
+
+def test_set_feedback_on_deleted_submission(db, lesson_id):
+    student_id = db.create_user("sasha", b"h", b"s", "student")
+    task_id = make_task(db, lesson_id)
+    sub_id = db.save_submission(student_id, task_id, "x", "h", 0, 2, [])
+    db.delete_task(task_id)
+    # фоновый AI-поток может прийти после удаления: просто False, без исключения
+    assert db.set_ai_feedback(sub_id, {"works": "", "problem": "", "hint": "", "style": ""}) is False
 
 
 def test_injection_string_stored_literally(db, teacher_id):

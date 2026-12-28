@@ -29,35 +29,40 @@ CREATE TABLE IF NOT EXISTS lessons (
     title       TEXT NOT NULL,
     topic       TEXT NOT NULL,
     content     TEXT NOT NULL,
+    video_url   TEXT NOT NULL DEFAULT '',
     order_num   INTEGER NOT NULL,
     created_by  INTEGER REFERENCES users(id)
 );
 
-CREATE TABLE IF NOT EXISTS questions (
+CREATE TABLE IF NOT EXISTS tasks (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    lesson_id    INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    statement    TEXT NOT NULL,
+    starter_code TEXT NOT NULL DEFAULT '',
+    order_num    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS task_tests (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    lesson_id       INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
-    kind            TEXT NOT NULL CHECK (kind IN ('choice', 'open')),
-    text            TEXT NOT NULL,
-    options_json    TEXT,
-    correct_answer  TEXT
+    task_id         INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    input           TEXT NOT NULL,
+    expected_output TEXT NOT NULL,
+    is_hidden       INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS attempts (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id     INTEGER NOT NULL REFERENCES users(id),
-    lesson_id   INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
-    score       INTEGER NOT NULL,
-    total       INTEGER NOT NULL,
-    created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS open_answers (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    attempt_id  INTEGER NOT NULL REFERENCES attempts(id) ON DELETE CASCADE,
-    question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
-    answer      TEXT NOT NULL,
-    ai_score    INTEGER,
-    ai_feedback TEXT
+CREATE TABLE IF NOT EXISTS submissions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    task_id         INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    code            TEXT NOT NULL,
+    code_hash       TEXT NOT NULL,
+    passed          INTEGER NOT NULL,
+    total           INTEGER NOT NULL,
+    results_json    TEXT NOT NULL,
+    ai_feedback     TEXT,
+    teacher_comment TEXT,
+    created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS login_log (
@@ -167,122 +172,180 @@ class Database:
 
     # ---------- уроки ----------
 
-    def create_lesson(self, title, topic, content, order_num, created_by):
+    def create_lesson(self, title, topic, content, order_num, created_by, video_url=""):
         new_id, _ = self._write(
-            "INSERT INTO lessons (title, topic, content, order_num, created_by) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (title, topic, content, order_num, created_by),
+            "INSERT INTO lessons (title, topic, content, video_url, order_num, created_by) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (title, topic, content, video_url, order_num, created_by),
         )
         return new_id
 
     def list_lessons(self):
         # без content: для списка уроков текст не нужен, меньше данных по сети
         return self._fetch_all(
-            "SELECT id, title, topic, order_num FROM lessons ORDER BY order_num, id"
+            "SELECT id, title, topic, video_url, order_num FROM lessons ORDER BY order_num, id"
         )
 
     def get_lesson(self, lesson_id):
         return self._fetch_one("SELECT * FROM lessons WHERE id = ?", (lesson_id,))
 
-    def update_lesson(self, lesson_id, title, topic, content, order_num):
+    def update_lesson(self, lesson_id, title, topic, content, order_num, video_url=""):
         """Возвращает True, если урок был найден и изменён"""
         _, changed = self._write(
-            "UPDATE lessons SET title = ?, topic = ?, content = ?, order_num = ? WHERE id = ?",
-            (title, topic, content, order_num, lesson_id),
+            "UPDATE lessons SET title = ?, topic = ?, content = ?, video_url = ?, order_num = ? "
+            "WHERE id = ?",
+            (title, topic, content, video_url, order_num, lesson_id),
         )
         return changed > 0
 
     def delete_lesson(self, lesson_id):
-        """Вопросы и попытки урока удаляются автоматически (ON DELETE CASCADE)"""
+        """Задачи, тесты и сдачи урока удаляются автоматически (ON DELETE CASCADE)"""
         _, changed = self._write("DELETE FROM lessons WHERE id = ?", (lesson_id,))
         return changed > 0
 
-    # ---------- вопросы ----------
+    # ---------- задачи и тесты ----------
 
-    def create_question(self, lesson_id, kind, text, options, correct_answer):
+    def save_task(self, task_id, lesson_id, title, statement, starter_code, order_num, tests):
         """
-        kind: 'choice' (выбор из вариантов) или 'open' (открытый ответ)
-        options: список строк или None, хранится в базе как JSON-текст
+        task_id = None: создать новую задачу, иначе изменить существующую
+        tests: список {"input", "expected_output", "is_hidden"}, старые тесты заменяются
+        Возвращает id задачи или None, если задачи с таким id нет
+        Всё делается в одной транзакции: либо задача и тесты сохранятся целиком, либо ничего
         """
-        options_json = json.dumps(options, ensure_ascii=False) if options is not None else None
+        with self.lock:
+            conn = self._connect()
+            try:
+                if task_id is None:
+                    cursor = conn.execute(
+                        "INSERT INTO tasks (lesson_id, title, statement, starter_code, order_num) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (lesson_id, title, statement, starter_code, order_num),
+                    )
+                    task_id = cursor.lastrowid
+                else:
+                    cursor = conn.execute(
+                        "UPDATE tasks SET title = ?, statement = ?, starter_code = ?, order_num = ? "
+                        "WHERE id = ?",
+                        (title, statement, starter_code, order_num, task_id),
+                    )
+                    if cursor.rowcount == 0:
+                        return None
+                    conn.execute("DELETE FROM task_tests WHERE task_id = ?", (task_id,))
+
+                for test in tests:
+                    conn.execute(
+                        "INSERT INTO task_tests (task_id, input, expected_output, is_hidden) "
+                        "VALUES (?, ?, ?, ?)",
+                        (task_id, test["input"], test["expected_output"], int(test["is_hidden"])),
+                    )
+                # commit только в конце: при ошибке выше изменения не сохранятся
+                conn.commit()
+                return task_id
+            finally:
+                conn.close()
+
+    def get_task(self, task_id):
+        return self._fetch_one(
+            "SELECT id, lesson_id, title, statement, starter_code, order_num FROM tasks WHERE id = ?",
+            (task_id,),
+        )
+
+    def list_tasks(self, lesson_id):
+        return self._fetch_all(
+            "SELECT id, lesson_id, title, statement, starter_code, order_num FROM tasks "
+            "WHERE lesson_id = ? ORDER BY order_num, id",
+            (lesson_id,),
+        )
+
+    def delete_task(self, task_id):
+        """Тесты и сдачи задачи удаляются автоматически (ON DELETE CASCADE)"""
+        _, changed = self._write("DELETE FROM tasks WHERE id = ?", (task_id,))
+        return changed > 0
+
+    def get_tests(self, task_id):
+        rows = self._fetch_all(
+            "SELECT id, input, expected_output, is_hidden FROM task_tests WHERE task_id = ? ORDER BY id",
+            (task_id,),
+        )
+        # в SQLite нет bool, там 0/1: превращаем обратно в True/False
+        for row in rows:
+            row["is_hidden"] = bool(row["is_hidden"])
+        return rows
+
+    # ---------- сдачи ----------
+
+    def save_submission(self, user_id, task_id, code, code_hash, passed, total, results):
+        """results: список результатов тестов, в базе хранится как JSON-текст"""
         new_id, _ = self._write(
-            "INSERT INTO questions (lesson_id, kind, text, options_json, correct_answer) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (lesson_id, kind, text, options_json, correct_answer),
+            "INSERT INTO submissions (user_id, task_id, code, code_hash, passed, total, results_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user_id, task_id, code, code_hash, passed, total, json.dumps(results, ensure_ascii=False)),
         )
         return new_id
 
-    def get_question(self, question_id):
-        row = self._fetch_one("SELECT * FROM questions WHERE id = ?", (question_id,))
+    def get_submission(self, submission_id):
+        """Сдача вместе с именем ученика и названием задачи (JOIN), или None"""
+        row = self._fetch_one(
+            "SELECT s.*, u.username, t.title AS task_title, t.lesson_id "
+            "FROM submissions s "
+            "JOIN users u ON u.id = s.user_id "
+            "JOIN tasks t ON t.id = s.task_id "
+            "WHERE s.id = ?",
+            (submission_id,),
+        )
         if row is None:
             return None
-        return self._question_from_row(row, include_answers=True)
+        # JSON-текст из базы превращаем обратно в список и словарь
+        row["results"] = json.loads(row.pop("results_json"))
+        row["ai_feedback"] = json.loads(row["ai_feedback"]) if row["ai_feedback"] else None
+        return row
 
-    def get_questions(self, lesson_id, include_answers):
-        """
-        include_answers=False для учеников: правильный ответ не уходит клиенту,
-        иначе его можно было бы подсмотреть в сетевом трафике
-        """
-        rows = self._fetch_all(
-            "SELECT * FROM questions WHERE lesson_id = ? ORDER BY id", (lesson_id,)
-        )
-        return [self._question_from_row(row, include_answers) for row in rows]
-
-    def _question_from_row(self, row, include_answers):
-        """Превращает строку из базы в удобный словарь"""
-        question = {
-            "id": row["id"],
-            "lesson_id": row["lesson_id"],
-            "kind": row["kind"],
-            "text": row["text"],
-            "options": json.loads(row["options_json"]) if row["options_json"] else None,
-        }
-        if include_answers:
-            question["correct_answer"] = row["correct_answer"]
-        return question
-
-    def update_question(self, question_id, text, options, correct_answer):
-        options_json = json.dumps(options, ensure_ascii=False) if options is not None else None
+    def set_ai_feedback(self, submission_id, feedback):
+        """Возвращает False, если сдачи уже нет (например, учитель удалил задачу)"""
         _, changed = self._write(
-            "UPDATE questions SET text = ?, options_json = ?, correct_answer = ? WHERE id = ?",
-            (text, options_json, correct_answer, question_id),
+            "UPDATE submissions SET ai_feedback = ? WHERE id = ?",
+            (json.dumps(feedback, ensure_ascii=False), submission_id),
         )
         return changed > 0
 
-    def delete_question(self, question_id):
-        _, changed = self._write("DELETE FROM questions WHERE id = ?", (question_id,))
+    def set_teacher_comment(self, submission_id, comment):
+        _, changed = self._write(
+            "UPDATE submissions SET teacher_comment = ? WHERE id = ?",
+            (comment, submission_id),
+        )
         return changed > 0
 
-    # ---------- попытки и ответы ----------
-
-    def save_attempt(self, user_id, lesson_id, score, total):
-        new_id, _ = self._write(
-            "INSERT INTO attempts (user_id, lesson_id, score, total) VALUES (?, ?, ?, ?)",
-            (user_id, lesson_id, score, total),
-        )
-        return new_id
-
-    def save_open_answer(self, attempt_id, question_id, answer, ai_score=None, ai_feedback=None):
-        new_id, _ = self._write(
-            "INSERT INTO open_answers (attempt_id, question_id, answer, ai_score, ai_feedback) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (attempt_id, question_id, answer, ai_score, ai_feedback),
-        )
-        return new_id
-
-    def list_attempts(self, user_id=None):
+    def find_feedback(self, task_id, code_hash):
         """
-        user_id задан: попытки одного ученика (экран "Мой прогресс")
-        user_id = None: попытки всех учеников (экран учителя)
-        JOIN подтягивает имя ученика и название урока из других таблиц
+        Отзыв AI на точно такой же код в этой задаче, если он уже был
+        Так одинаковая сдача не тратит повторный запрос к API
+        """
+        row = self._fetch_one(
+            "SELECT ai_feedback FROM submissions "
+            "WHERE task_id = ? AND code_hash = ? AND ai_feedback IS NOT NULL "
+            "ORDER BY id DESC LIMIT 1",
+            (task_id, code_hash),
+        )
+        if row is None:
+            return None
+        return json.loads(row["ai_feedback"])
+
+    def list_best_results(self, user_id=None):
+        """
+        Лучший результат по каждой паре (ученик, задача)
+        user_id задан: только один ученик (экран "Мой прогресс")
+        user_id = None: все ученики (экран учителя)
+        GROUP BY собирает все сдачи пары в одну строку, MAX и COUNT считают по ним
         """
         sql = (
-            "SELECT a.id, a.user_id, u.username, a.lesson_id, l.title AS lesson_title, "
-            "a.score, a.total, a.created_at "
-            "FROM attempts a "
-            "JOIN users u ON u.id = a.user_id "
-            "JOIN lessons l ON l.id = a.lesson_id "
+            "SELECT s.user_id, u.username, s.task_id, t.title AS task_title, t.lesson_id, "
+            "MAX(s.passed) AS best_passed, MAX(s.total) AS total, "
+            "COUNT(*) AS attempts, MAX(s.id) AS last_submission_id "
+            "FROM submissions s "
+            "JOIN users u ON u.id = s.user_id "
+            "JOIN tasks t ON t.id = s.task_id "
         )
+        group = "GROUP BY s.user_id, s.task_id ORDER BY u.username, t.lesson_id, t.order_num, t.id"
         if user_id is None:
-            return self._fetch_all(sql + "ORDER BY a.id")
-        return self._fetch_all(sql + "WHERE a.user_id = ? ORDER BY a.id", (user_id,))
+            return self._fetch_all(sql + group)
+        return self._fetch_all(sql + "WHERE s.user_id = ? " + group, (user_id,))
