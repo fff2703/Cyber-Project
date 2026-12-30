@@ -238,3 +238,14 @@ def test_injection_string_stored_literally(db, teacher_id):
     # таблица users на месте, а строка сохранилась как обычный текст
     assert db.get_user_by_username("teacher") is not None
     assert db.get_lesson(lesson_id)["title"] == evil
+
+
+def test_list_lessons_counts_tasks(db):
+    teacher_id = db.create_user("t1", "h", "s", "teacher")
+    lesson_id = db.create_lesson("L", "t", "c", 1, teacher_id)
+    db.create_lesson("Empty", "t", "c", 2, teacher_id)
+    tests = [{"input": "", "expected_output": "1", "is_hidden": False}]
+    db.save_task(None, lesson_id, "A", "s", "", 1, tests)
+    db.save_task(None, lesson_id, "B", "s", "", 2, tests)
+    counts = [lesson["task_count"] for lesson in db.list_lessons()]
+    assert counts == [2, 0]

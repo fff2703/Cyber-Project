@@ -10,6 +10,7 @@ webshield_theme.json. Здесь только то, что экраны испо
 """
 
 import os
+import sys
 
 import customtkinter as ctk
 from PIL import Image
@@ -133,3 +134,14 @@ def text_font():
 
 def small_font():
     return ctk.CTkFont(size=12)
+
+
+def code_font():
+    """Моноширинный шрифт для кода: все буквы одной ширины, отступы видны ровно"""
+    if sys.platform == "win32":
+        family = "Consolas"
+    elif sys.platform == "darwin":
+        family = "Menlo"
+    else:
+        family = "DejaVu Sans Mono"
+    return ctk.CTkFont(family=family, size=13)

@@ -6,7 +6,7 @@ from client.screens.base import BaseScreen
 
 
 class ProgressScreen(BaseScreen):
-    """Таблица всех попыток ученика"""
+    """Таблица: лучший результат ученика по каждой задаче"""
 
     def __init__(self, app):
         super().__init__(app)
@@ -19,11 +19,12 @@ class ProgressScreen(BaseScreen):
 
     def on_progress(self, data):
         rows = []
-        # reversed: новые попытки сверху
-        for attempt in reversed(data["attempts"]):
+        for row in data["results"]:
+            done = "solved" if row["best_passed"] == row["total"] else ""
             rows.append([
-                attempt["lesson_title"],
-                f"{attempt['score']}/{attempt['total']}",
-                attempt["created_at"],
+                row["task_title"],
+                f"{row['best_passed']}/{row['total']}",
+                row["attempts"],
+                done,
             ])
-        self.make_table(self.table, ["Lesson", "Score", "Date (UTC)"], rows)
+        self.make_table(self.table, ["Task", "Best result", "Attempts", ""], rows)

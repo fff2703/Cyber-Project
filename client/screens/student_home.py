@@ -22,7 +22,7 @@ class StudentHomeScreen(BaseScreen):
 
         self.lessons = []
         self.set_status(self.status, "Loading...")
-        # два запроса по очереди: сначала уроки, потом мои попытки
+        # два запроса по очереди: сначала уроки, потом мои результаты
         self.app.run_request("list_lessons", on_success=self.on_lessons)
 
     def on_lessons(self, data):
@@ -32,21 +32,21 @@ class StudentHomeScreen(BaseScreen):
     def on_progress(self, data):
         self.status.configure(text="")
 
-        # лучший результат по каждому уроку: lesson_id -> (score, total)
-        best = {}
-        for attempt in data["attempts"]:
-            lesson_id = attempt["lesson_id"]
-            if lesson_id not in best or attempt["score"] > best[lesson_id][0]:
-                best[lesson_id] = (attempt["score"], attempt["total"])
+        # сколько задач урока решено полностью: lesson_id -> число
+        solved = {}
+        for row in data["results"]:
+            if row["best_passed"] == row["total"]:
+                lesson_id = row["lesson_id"]
+                solved[lesson_id] = solved.get(lesson_id, 0) + 1
 
         if not self.lessons:
             ctk.CTkLabel(self.list_frame, text="No lessons yet",
                          text_color=theme.MUTED_TEXT).pack(pady=30)
 
         for lesson in self.lessons:
-            self.add_lesson_card(lesson, best.get(lesson["id"]))
+            self.add_lesson_card(lesson, solved.get(lesson["id"], 0))
 
-    def add_lesson_card(self, lesson, best_result):
+    def add_lesson_card(self, lesson, solved):
         card = ctk.CTkFrame(self.list_frame, **theme.CARD_STYLE)
         card.pack(fill="x", pady=6, padx=5)
 
@@ -62,12 +62,12 @@ class StudentHomeScreen(BaseScreen):
                      text_color=theme.ACCENT, fg_color=theme.ACCENT_SOFT,
                      corner_radius=3, height=22).pack(side="left", ipadx=6)
 
-        if best_result is None:
-            result_text, color = "Not taken yet", theme.MUTED_TEXT
+        total = lesson["task_count"]
+        result_text = f"{solved}/{total} tasks solved"
+        if total > 0 and solved == total:
+            color = theme.SUCCESS_TEXT
         else:
-            score, total = best_result
-            result_text = f"Best result: {score}/{total}"
-            color = theme.SUCCESS_TEXT if score == total else theme.ERROR_TEXT
+            color = theme.MUTED_TEXT
         ctk.CTkLabel(meta, text=result_text, text_color=color).pack(side="left", padx=20)
 
         theme.button(

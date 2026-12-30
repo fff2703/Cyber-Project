@@ -182,8 +182,11 @@ class Database:
 
     def list_lessons(self):
         # без content: для списка уроков текст не нужен, меньше данных по сети
+        # task_count: сколько задач в уроке, считает подзапрос
         return self._fetch_all(
-            "SELECT id, title, topic, video_url, order_num FROM lessons ORDER BY order_num, id"
+            "SELECT id, title, topic, video_url, order_num, "
+            "(SELECT COUNT(*) FROM tasks WHERE tasks.lesson_id = lessons.id) AS task_count "
+            "FROM lessons ORDER BY order_num, id"
         )
 
     def get_lesson(self, lesson_id):
