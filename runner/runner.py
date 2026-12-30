@@ -223,7 +223,11 @@ def main():
 
     # импорт здесь: тестам без Docker библиотека docker нужна только для LogConfig
     import docker
-    client = docker.from_env()
+    try:
+        client = docker.from_env()
+    except docker.errors.DockerException as e:
+        log.error("Docker is not available (is /var/run/docker.sock mounted?): %s", e)
+        sys.exit(1)
     try:
         client.images.get(SANDBOX_IMAGE)
     except docker.errors.ImageNotFound:
