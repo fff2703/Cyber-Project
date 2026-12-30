@@ -1,5 +1,6 @@
 """Тесты команд: dispatch вызывается напрямую, без сети"""
 
+import json
 import threading
 import time
 
@@ -427,3 +428,91 @@ def test_teacher_run_custom(env, teacher):
     handler, _ = env
     r = call(handler, "run_custom", {"code": "print(input() + '!')", "input": "hi"}, teacher)
     assert r["data"]["result"] == {"status": "ok", "stdout": "hi!\n", "stderr": ""}
+
+
+# ---------- AI-отзыв ----------
+
+REVIEW = {"works": "Reads input.", "problem": "", "hint": "Try bigger numbers.", "style": "Fine."}
+
+
+def enable_ai(handler, calls=None, answer=REVIEW, gate=None):
+    """Включает AI с подделкой вместо настоящего API"""
+    from server.ai_tutor import AITutor
+
+    def fake_llm(system, prompt):
+        if calls is not None:
+            calls.append(prompt)
+        if gate is not None:
+            gate.wait(5)
+        return json.dumps(answer)
+
+    handler.ai_tutor = AITutor(api_key=None, call_llm=fake_llm)
+
+
+def wait_reviews(handler):
+    for thread in handler.review_threads:
+        thread.join(10)
+
+
+def test_ai_off_ai_pending_false(env, student, task_id):
+    handler, _ = env
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    assert r["data"]["ai_pending"] is False
+    assert handler.review_threads == []
+
+
+def test_submit_saves_ai_feedback(env, student, task_id):
+    handler, _ = env
+    calls = []
+    enable_ai(handler, calls)
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    # ответ ученику приходит сразу, отзыв пишется в фоне
+    assert r["data"]["ai_pending"] is True
+    wait_reviews(handler)
+
+    sub = call(handler, "get_submission", {"submission_id": r["data"]["submission_id"]}, student)
+    assert sub["data"]["submission"]["ai_feedback"] == REVIEW
+    assert len(calls) == 1
+    # входы скрытого теста не попали в запрос к AI
+    assert "50" not in calls[0]
+
+
+def test_feedback_cache_skips_api(env, student, task_id):
+    handler, _ = env
+    calls = []
+    enable_ai(handler, calls)
+    call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    wait_reviews(handler)
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    wait_reviews(handler)
+
+    # тот же код второй раз: отзыв взят из базы, API не вызывался
+    assert len(calls) == 1
+    sub = call(handler, "get_submission", {"submission_id": r["data"]["submission_id"]}, student)
+    assert sub["data"]["submission"]["ai_feedback"] == REVIEW
+
+
+def test_bad_ai_answer_leaves_no_feedback(env, student, task_id):
+    handler, _ = env
+    enable_ai(handler, answer={"works": 1})
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    wait_reviews(handler)
+    sub = call(handler, "get_submission", {"submission_id": r["data"]["submission_id"]}, student)
+    assert sub["data"]["submission"]["ai_feedback"] is None
+    # балл от AI не зависит
+    assert sub["data"]["submission"]["passed"] == 2
+
+
+def test_review_after_task_deleted(env, teacher, student, task_id):
+    handler, _ = env
+    gate = threading.Event()
+    enable_ai(handler, gate=gate)
+    call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+
+    # пока AI думает, учитель удаляет задачу
+    assert call(handler, "delete_task", {"task_id": task_id}, teacher)["status"] == "ok"
+    gate.set()
+    wait_reviews(handler)
+
+    # сервер работает дальше как обычно
+    assert call(handler, "list_lessons", token=student)["status"] == "ok"

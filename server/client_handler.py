@@ -10,6 +10,7 @@
 
 import hashlib
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from common.protocol import ProtocolError, recv_message, send_message, ok, error
@@ -42,6 +43,8 @@ class ClientHandler:
         self.runner = runner      # RunnerClient, None = проверка кода недоступна
         # общий на весь сервер список учеников, у которых идёт проверка
         self.active_checks = active_checks if active_checks is not None else ActiveChecks()
+        # фоновые потоки AI-отзывов (в тестах их ждут через join)
+        self.review_threads = []
 
         # таблица команд: имя -> (метод, кому разрешено)
         # добавить команду = добавить строку сюда и написать метод
@@ -227,13 +230,48 @@ class ClientHandler:
         )
         log.info("%s submitted task %s: %s/%s", user["username"], task["id"], passed, len(results))
 
+        ai_pending = self._start_review(submission_id, task, code, code_hash, results)
         return ok({
             "submission_id": submission_id,
             "passed": passed,
             "total": len(results),
             "tests": for_student(results),
-            "ai_pending": False,
+            # True: отзыв AI появится чуть позже, клиент спросит его через get_submission
+            "ai_pending": ai_pending,
         })
+
+    def _start_review(self, submission_id, task, code, code_hash, results):
+        """
+        Запускает AI-отзыв, возвращает True, если отзыв будет
+        Ответ ученику уходит сразу, не дожидаясь AI: запрос к API идёт несколько секунд
+        """
+        if self.ai_tutor is None or not self.ai_tutor.enabled:
+            return False
+
+        # такой же код в этой задаче уже получал отзыв: берём его, API не нужен
+        cached = self.db.find_feedback(task["id"], code_hash)
+        if cached is not None:
+            self.db.set_ai_feedback(submission_id, cached)
+            return True
+
+        thread = threading.Thread(
+            target=self._review_in_background,
+            args=(submission_id, task["statement"], code, results),
+            daemon=True,
+        )
+        self.review_threads.append(thread)
+        thread.start()
+        return True
+
+    def _review_in_background(self, submission_id, statement, code, results):
+        """Работает в отдельном потоке: ошибка здесь не должна уронить сервер"""
+        try:
+            feedback = self.ai_tutor.review(statement, code, results)
+            if feedback is not None:
+                # False, если за это время задачу удалили: это не ошибка
+                self.db.set_ai_feedback(submission_id, feedback)
+        except Exception:
+            log.exception("AI review failed for submission %s", submission_id)
 
     def cmd_my_progress(self, data, user, request):
         # user["id"] берётся из сессии, а не из запроса:
