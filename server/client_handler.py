@@ -8,17 +8,20 @@
     recv_message -> dispatch -> проверка токена и роли -> метод команды -> send_message
 """
 
+import hashlib
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from common.protocol import ProtocolError, recv_message, send_message, ok, error
 from server.auth import AuthError
+from server.checker import ActiveChecks, count_passed, for_student, for_teacher, grade
+from server.runner_client import RunnerDown
 from server.validation import (
-    RequestError, get_str, get_int, get_question_fields,
-    TITLE_MAX, TOPIC_MAX, CONTENT_MAX, ANSWER_MAX,
+    RequestError, get_str, get_int, get_text, get_code, get_tests, get_video_url,
+    TITLE_MAX, TOPIC_MAX, CONTENT_MAX, STATEMENT_MAX, CODE_MAX, TEST_IO_MAX, COMMENT_MAX,
 )
 
-log = logging.getLogger("webshield.handler")
+log = logging.getLogger("codecell.handler")
 
 # кому разрешена команда
 NO_LOGIN = None        # без входа: регистрация и вход
@@ -29,13 +32,16 @@ TEACHER = "teacher"
 
 class ClientHandler:
 
-    def __init__(self, sock, addr, db, auth, sessions, ai_tutor=None):
+    def __init__(self, sock, addr, db, auth, sessions, ai_tutor=None, runner=None, active_checks=None):
         self.sock = sock
         self.ip = addr[0]
         self.db = db
         self.auth = auth
         self.sessions = sessions
         self.ai_tutor = ai_tutor  # None = сервер работает без AI
+        self.runner = runner      # RunnerClient, None = проверка кода недоступна
+        # общий на весь сервер список учеников, у которых идёт проверка
+        self.active_checks = active_checks if active_checks is not None else ActiveChecks()
 
         # таблица команд: имя -> (метод, кому разрешено)
         # добавить команду = добавить строку сюда и написать метод
@@ -45,17 +51,19 @@ class ClientHandler:
             "logout":          (self.cmd_logout, ANY_ROLE),
             "list_lessons":    (self.cmd_list_lessons, ANY_ROLE),
             "get_lesson":      (self.cmd_get_lesson, ANY_ROLE),
-            "get_quiz":        (self.cmd_get_quiz, STUDENT),
-            "submit_quiz":     (self.cmd_submit_quiz, STUDENT),
-            "my_progress":     (self.cmd_my_progress, STUDENT),
-            "create_lesson":   (self.cmd_create_lesson, TEACHER),
-            "update_lesson":   (self.cmd_update_lesson, TEACHER),
-            "delete_lesson":   (self.cmd_delete_lesson, TEACHER),
-            "list_questions":  (self.cmd_list_questions, TEACHER),
-            "create_question": (self.cmd_create_question, TEACHER),
-            "update_question": (self.cmd_update_question, TEACHER),
-            "delete_question": (self.cmd_delete_question, TEACHER),
-            "list_results":    (self.cmd_list_results, TEACHER),
+            "get_task":           (self.cmd_get_task, ANY_ROLE),
+            "get_submission":     (self.cmd_get_submission, ANY_ROLE),
+            "run_check":          (self.cmd_run_check, STUDENT),
+            "submit_code":        (self.cmd_submit_code, STUDENT),
+            "my_progress":        (self.cmd_my_progress, STUDENT),
+            "create_lesson":      (self.cmd_create_lesson, TEACHER),
+            "update_lesson":      (self.cmd_update_lesson, TEACHER),
+            "delete_lesson":      (self.cmd_delete_lesson, TEACHER),
+            "save_task":          (self.cmd_save_task, TEACHER),
+            "delete_task":        (self.cmd_delete_task, TEACHER),
+            "list_submissions":   (self.cmd_list_submissions, TEACHER),
+            "run_custom":         (self.cmd_run_custom, TEACHER),
+            "comment_submission": (self.cmd_comment_submission, TEACHER),
         }
 
     # ---------- главный цикл ----------
@@ -138,87 +146,131 @@ class ClientHandler:
 
     def cmd_get_lesson(self, data, user, request):
         lesson = self._find_lesson(get_int(data, "lesson_id"))
+        # к уроку прикладываем короткий список его задач
+        lesson["tasks"] = [
+            {"id": t["id"], "title": t["title"], "order_num": t["order_num"]}
+            for t in self.db.list_tasks(lesson["id"])
+        ]
         return ok({"lesson": lesson})
 
-    # ---------- ученик ----------
+    def cmd_get_task(self, data, user, request):
+        task = self._find_task(get_int(data, "task_id"))
+        tests = self.db.get_tests(task["id"])
+        if user["role"] == "teacher":
+            task["tests"] = tests
+        else:
+            # ученику только видимые тесты, скрытые не уходят с сервера вообще
+            task["tests"] = [
+                {"input": t["input"], "expected_output": t["expected_output"]}
+                for t in tests if not t["is_hidden"]
+            ]
+        return ok({"task": task})
 
-    def cmd_get_quiz(self, data, user, request):
-        lesson = self._find_lesson(get_int(data, "lesson_id"))
-        # include_answers=False: правильные ответы не уходят к ученику
-        questions = self.db.get_questions(lesson["id"], include_answers=False)
-        return ok({"questions": questions})
+    def cmd_get_submission(self, data, user, request):
+        sub = self.db.get_submission(get_int(data, "submission_id"))
+        # чужая сдача для ученика выглядит так же, как несуществующая:
+        # так нельзя даже узнать, что сдача с таким номером есть
+        if sub is None or (user["role"] == "student" and sub["user_id"] != user["id"]):
+            raise RequestError("NOT_FOUND", "Submission not found")
 
-    def cmd_submit_quiz(self, data, user, request):
-        """
-        answers: {"id вопроса": "ответ"}
-        Вопросы с вариантами проверяются здесь же, на сервере
-        Открытые ответы проверяет AI-тьютор (если он включён),
-        в общий счёт score/total они не входят
-        """
-        lesson = self._find_lesson(get_int(data, "lesson_id"))
-        answers = data.get("answers")
-        if not isinstance(answers, dict):
-            raise RequestError("BAD_REQUEST", "Field 'answers' must be an object")
+        shown = for_teacher(sub["results"]) if user["role"] == "teacher" else for_student(sub["results"])
+        return ok({"submission": {
+            "id": sub["id"],
+            "username": sub["username"],
+            "task_id": sub["task_id"],
+            "task_title": sub["task_title"],
+            "code": sub["code"],
+            "passed": sub["passed"],
+            "total": sub["total"],
+            "tests": shown,
+            "ai_feedback": sub["ai_feedback"],
+            "teacher_comment": sub["teacher_comment"],
+            "created_at": sub["created_at"],
+        }})
 
-        questions = self.db.get_questions(lesson["id"], include_answers=True)
-        score = 0
-        total = 0
-        results = []
-        open_answers = []
+    # ---------- ученик: проверка кода ----------
 
-        for q in questions:
-            # в JSON ключи всегда строки, поэтому ищем по str(id)
-            answer = answers.get(str(q["id"]))
-            if answer is not None and (not isinstance(answer, str) or len(answer) > ANSWER_MAX):
-                raise RequestError("BAD_REQUEST", "Every answer must be text up to 1000 characters")
+    def cmd_run_check(self, data, user, request):
+        """Кнопка "Check": только видимые тесты, ничего не сохраняется"""
+        task = self._find_task(get_int(data, "task_id"))
+        code = get_code(data)
+        visible = [t for t in self.db.get_tests(task["id"]) if not t["is_hidden"]]
 
-            if q["kind"] == "choice":
-                total += 1
-                correct = answer == q["correct_answer"]
-                if correct:
-                    score += 1
-                results.append({"question_id": q["id"], "correct": correct})
-            else:
-                # открытый вопрос: "correct" здесь не ставим, оценку даст AI
-                item = {"question_id": q["id"], "correct": None, "ai": None}
-                results.append(item)
-                if answer:
-                    open_answers.append((q, answer, item))
+        self._start_check(user)
+        try:
+            outputs = self._run(code, [t["input"] for t in visible])
+        finally:
+            # finally выполняется всегда, даже при ошибке: ученик не "застрянет" в BUSY
+            self.active_checks.finish(user["id"])
+        return ok({"tests": for_student(grade(visible, outputs))})
 
-        ai_results = self._check_open_answers(open_answers)
+    def cmd_submit_code(self, data, user, request):
+        """Кнопка "Submit": все тесты, результат сохраняется"""
+        task = self._find_task(get_int(data, "task_id"))
+        code = get_code(data)
+        tests = self.db.get_tests(task["id"])
+        visible = [t for t in tests if not t["is_hidden"]]
+        hidden = [t for t in tests if t["is_hidden"]]
 
-        attempt_id = self.db.save_attempt(user["id"], lesson["id"], score, total)
-        for (q, answer, item), ai in zip(open_answers, ai_results):
-            item["ai"] = ai
-            if ai is None:
-                self.db.save_open_answer(attempt_id, q["id"], answer)
-            else:
-                self.db.save_open_answer(attempt_id, q["id"], answer, ai["score"], ai["feedback"])
+        self._start_check(user)
+        try:
+            outputs_visible, outputs_hidden = self._run_visible_and_hidden(code, visible, hidden)
+        finally:
+            self.active_checks.finish(user["id"])
 
-        return ok({"score": score, "total": total, "results": results})
+        # видимые тесты идут первыми, нумерация results от 1 по этому порядку
+        results = grade(visible + hidden, outputs_visible + outputs_hidden)
+        passed = count_passed(results)
+        code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+        submission_id = self.db.save_submission(
+            user["id"], task["id"], code, code_hash, passed, len(results), results
+        )
+        log.info("%s submitted task %s: %s/%s", user["username"], task["id"], passed, len(results))
 
-    def _check_open_answers(self, open_answers):
-        """
-        Отправляет открытые ответы AI-тьютору и возвращает список оценок
-        (оценка или None для каждого ответа, в том же порядке)
-        Ответы проверяются параллельно, в нескольких потоках:
-        запрос к API идёт несколько секунд, и ждать их по очереди долго
-        """
-        if self.ai_tutor is None or not self.ai_tutor.enabled or not open_answers:
-            return [None] * len(open_answers)
-
-        def check_one(entry):
-            q, answer, _ = entry
-            return self.ai_tutor.check(q["text"], q["correct_answer"], answer)
-
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            # map сохраняет порядок: i-я оценка относится к i-му ответу
-            return list(pool.map(check_one, open_answers))
+        return ok({
+            "submission_id": submission_id,
+            "passed": passed,
+            "total": len(results),
+            "tests": for_student(results),
+            "ai_pending": False,
+        })
 
     def cmd_my_progress(self, data, user, request):
         # user["id"] берётся из сессии, а не из запроса:
         # ученик не может попросить чужой прогресс
-        return ok({"attempts": self.db.list_attempts(user["id"])})
+        return ok({"results": self.db.list_best_results(user["id"])})
+
+    def _start_check(self, user):
+        """
+        Занимает "место" ученика на время проверки
+        Пока идёт одна проверка, вторую он запустить не может (BUSY)
+        После проверки место освобождает active_checks.finish в блоке finally
+        """
+        if not self.active_checks.try_start(user["id"]):
+            raise RequestError("BUSY", "Your previous check is still running")
+
+    def _run(self, code, inputs):
+        """Отправляет код в runner, ошибку runner превращает в ответ RUNNER_DOWN"""
+        if self.runner is None:
+            raise RequestError("RUNNER_DOWN", "Checking is not available right now, try again later")
+        try:
+            return self.runner.run(code, inputs)
+        except RunnerDown as e:
+            log.warning("Runner is down: %s", e)
+            raise RequestError("RUNNER_DOWN", "Checking is not available right now, try again later")
+
+    def _run_visible_and_hidden(self, code, visible, hidden):
+        """
+        Видимые и скрытые тесты запускаются в ДВУХ разных контейнерах
+        В контейнере с видимыми тестами нет входов скрытых, поэтому код ученика
+        не может их прочитать и напечатать в видимом тесте
+        Оба запуска идут одновременно, чтобы ученик не ждал дважды
+        """
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            future_visible = pool.submit(self._run, code, [t["input"] for t in visible])
+            future_hidden = pool.submit(self._run, code, [t["input"] for t in hidden])
+            # result() отдаёт результат или бросает ошибку, случившуюся в потоке
+            return future_visible.result(), future_hidden.result()
 
     # ---------- учитель: уроки ----------
 
@@ -228,17 +280,18 @@ class ClientHandler:
             get_str(data, "topic", TOPIC_MAX),
             get_str(data, "content", CONTENT_MAX),
             get_int(data, "order_num"),
+            get_video_url(data),
         )
 
     def cmd_create_lesson(self, data, user, request):
-        title, topic, content, order_num = self._lesson_fields(data)
-        lesson_id = self.db.create_lesson(title, topic, content, order_num, user["id"])
+        title, topic, content, order_num, video_url = self._lesson_fields(data)
+        lesson_id = self.db.create_lesson(title, topic, content, order_num, user["id"], video_url)
         return ok({"id": lesson_id})
 
     def cmd_update_lesson(self, data, user, request):
         lesson_id = get_int(data, "lesson_id")
-        title, topic, content, order_num = self._lesson_fields(data)
-        if not self.db.update_lesson(lesson_id, title, topic, content, order_num):
+        title, topic, content, order_num, video_url = self._lesson_fields(data)
+        if not self.db.update_lesson(lesson_id, title, topic, content, order_num, video_url):
             raise RequestError("NOT_FOUND", "Lesson not found")
         return ok()
 
@@ -247,36 +300,53 @@ class ClientHandler:
             raise RequestError("NOT_FOUND", "Lesson not found")
         return ok()
 
-    # ---------- учитель: вопросы ----------
+    # ---------- учитель: задачи и сдачи ----------
 
-    def cmd_list_questions(self, data, user, request):
+    def cmd_save_task(self, data, user, request):
+        """task_id = null создаёт задачу, число меняет существующую"""
+        task_id = data.get("task_id")
+        if task_id is not None:
+            task_id = get_int(data, "task_id")
         lesson = self._find_lesson(get_int(data, "lesson_id"))
-        # учителю нужны правильные ответы, чтобы их редактировать
-        return ok({"questions": self.db.get_questions(lesson["id"], include_answers=True)})
 
-    def cmd_create_question(self, data, user, request):
-        lesson = self._find_lesson(get_int(data, "lesson_id"))
-        kind = data.get("kind")
-        text, options, correct = get_question_fields(data, kind)
-        question_id = self.db.create_question(lesson["id"], kind, text, options, correct)
-        return ok({"id": question_id})
+        saved_id = self.db.save_task(
+            task_id,
+            lesson["id"],
+            get_str(data, "title", TITLE_MAX),
+            get_str(data, "statement", STATEMENT_MAX),
+            get_text(data, "starter_code", CODE_MAX),
+            get_int(data, "order_num"),
+            get_tests(data),
+        )
+        if saved_id is None:
+            raise RequestError("NOT_FOUND", "Task not found")
+        return ok({"id": saved_id})
 
-    def cmd_update_question(self, data, user, request):
-        question = self.db.get_question(get_int(data, "question_id"))
-        if question is None:
-            raise RequestError("NOT_FOUND", "Question not found")
-        # тип вопроса не меняется, проверяем поля по старому типу
-        text, options, correct = get_question_fields(data, question["kind"])
-        self.db.update_question(question["id"], text, options, correct)
+    def cmd_delete_task(self, data, user, request):
+        if not self.db.delete_task(get_int(data, "task_id")):
+            raise RequestError("NOT_FOUND", "Task not found")
         return ok()
 
-    def cmd_delete_question(self, data, user, request):
-        if not self.db.delete_question(get_int(data, "question_id")):
-            raise RequestError("NOT_FOUND", "Question not found")
-        return ok()
+    def cmd_list_submissions(self, data, user, request):
+        return ok({"results": self.db.list_best_results()})
 
-    def cmd_list_results(self, data, user, request):
-        return ok({"attempts": self.db.list_attempts()})
+    def cmd_run_custom(self, data, user, request):
+        """Учитель запускает любой код со своим входом, например код ученика"""
+        code = get_code(data)
+        stdin_text = get_text(data, "input", TEST_IO_MAX)
+        self._start_check(user)
+        try:
+            output = self._run(code, [stdin_text])[0]
+        finally:
+            self.active_checks.finish(user["id"])
+        return ok({"result": output})
+
+    def cmd_comment_submission(self, data, user, request):
+        submission_id = get_int(data, "submission_id")
+        comment = get_text(data, "comment", COMMENT_MAX)
+        if not self.db.set_teacher_comment(submission_id, comment):
+            raise RequestError("NOT_FOUND", "Submission not found")
+        return ok()
 
     # ---------- общее ----------
 
@@ -285,3 +355,10 @@ class ClientHandler:
         if lesson is None:
             raise RequestError("NOT_FOUND", "Lesson not found")
         return lesson
+
+    def _find_task(self, task_id):
+        task = self.db.get_task(task_id)
+        if task is None:
+            raise RequestError("NOT_FOUND", "Task not found")
+        return task
+

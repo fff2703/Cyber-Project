@@ -32,7 +32,7 @@ def test_full_session(server):
     assert request(sock, "register", {"username": "sasha", "password": "password123"})["status"] == "ok"
     token = request(sock, "login", {"username": "sasha", "password": "password123"})["data"]["token"]
     lessons = request(sock, "list_lessons", token=token)["data"]["lessons"]
-    assert len(lessons) == 3
+    assert len(lessons) == 8
     sock.close()
 
 
@@ -45,9 +45,9 @@ def test_three_clients_parallel(server):
             request(sock, "register", {"username": name, "password": "password123"})
             token = request(sock, "login", {"username": name, "password": "password123"})["data"]["token"]
             lesson_id = request(sock, "list_lessons", token=token)["data"]["lessons"][0]["id"]
-            quiz = request(sock, "get_quiz", {"lesson_id": lesson_id}, token)["data"]["questions"]
-            answers = {str(q["id"]): "answer" for q in quiz}
-            r = request(sock, "submit_quiz", {"lesson_id": lesson_id, "answers": answers}, token)
+            lesson = request(sock, "get_lesson", {"lesson_id": lesson_id}, token)["data"]["lesson"]
+            task_id = lesson["tasks"][0]["id"]
+            r = request(sock, "submit_code", {"task_id": task_id, "code": "print('hello')"}, token)
             if r["status"] != "ok":
                 errors.append(r)
             sock.close()
@@ -62,11 +62,11 @@ def test_three_clients_parallel(server):
 
     assert errors == []
 
-    # учитель видит попытки всех трёх учеников
+    # учитель видит сдачи всех трёх учеников
     sock = connect(server)
     token = request(sock, "login", {"username": "teacher", "password": "teacherpass1"})["data"]["token"]
-    attempts = request(sock, "list_results", token=token)["data"]["attempts"]
-    assert sorted(a["username"] for a in attempts) == ["student0", "student1", "student2"]
+    results = request(sock, "list_submissions", token=token)["data"]["results"]
+    assert sorted(r["username"] for r in results) == ["student0", "student1", "student2"]
     sock.close()
 
 

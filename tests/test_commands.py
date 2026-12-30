@@ -1,11 +1,15 @@
 """Тесты команд: dispatch вызывается напрямую, без сети"""
 
+import threading
+import time
+
 import pytest
 
 from server.auth import AuthManager
 from server.client_handler import ClientHandler
 from server.database import Database
 from server.sessions import SessionManager
+from tests.fakes import FakeRunner
 
 ADDR = ("127.0.0.1", 50000)
 
@@ -17,7 +21,7 @@ def env(tmp_path):
     auth = AuthManager(db, pepper="test-pepper")
     sessions = SessionManager()
     auth.create_teacher("teacher", "teacherpass1")
-    handler = ClientHandler(None, ADDR, db, auth, sessions)
+    handler = ClientHandler(None, ADDR, db, auth, sessions, runner=FakeRunner())
     return handler, db
 
 
@@ -46,25 +50,37 @@ def student(env):
 
 @pytest.fixture
 def lesson_id(env, teacher):
-    """Урок с двумя вопросами choice и одним open"""
     handler, _ = env
     r = call(handler, "create_lesson", {
-        "title": "XSS", "topic": "xss", "content": "text", "order_num": 1
+        "title": "Loops", "topic": "loops", "content": "text", "order_num": 1
     }, teacher)
-    lid = r["data"]["id"]
-    call(handler, "create_question", {
-        "lesson_id": lid, "kind": "choice", "text": "Q1",
-        "options": ["A", "B"], "correct_answer": "A",
-    }, teacher)
-    call(handler, "create_question", {
-        "lesson_id": lid, "kind": "choice", "text": "Q2",
-        "options": ["C", "D", "E"], "correct_answer": "E",
-    }, teacher)
-    call(handler, "create_question", {
-        "lesson_id": lid, "kind": "open", "text": "Explain",
-        "options": None, "correct_answer": "reference answer",
-    }, teacher)
-    return lid
+    return r["data"]["id"]
+
+
+def task_data(lesson_id, **changes):
+    """Задача "удвой число": один видимый и один скрытый тест"""
+    data = {
+        "task_id": None, "lesson_id": lesson_id, "title": "Double", "statement": "Print n * 2",
+        "starter_code": "n = int(input())\n", "order_num": 1,
+        "tests": [
+            {"input": "2", "expected_output": "4", "is_hidden": False},
+            {"input": "50", "expected_output": "100", "is_hidden": True},
+        ],
+    }
+    data.update(changes)
+    return data
+
+
+@pytest.fixture
+def task_id(env, teacher, lesson_id):
+    handler, _ = env
+    r = call(handler, "save_task", task_data(lesson_id), teacher)
+    assert r["status"] == "ok", r
+    return r["data"]["id"]
+
+
+GOOD = "print(int(input()) * 2)"
+ONLY_VISIBLE = "n = int(input())\nprint(4 if n == 2 else 0)"
 
 
 # ---------- общие правила ----------
@@ -146,15 +162,17 @@ def test_student_cannot_create_lesson(env, student):
     assert db.list_lessons() == []
 
 
-def test_student_cannot_see_answers_or_results(env, student, lesson_id):
+def test_student_cannot_use_teacher_commands(env, student, lesson_id, task_id):
     handler, _ = env
-    assert call(handler, "list_questions", {"lesson_id": lesson_id}, student)["code"] == "FORBIDDEN"
-    assert call(handler, "list_results", token=student)["code"] == "FORBIDDEN"
+    assert call(handler, "save_task", task_data(lesson_id), student)["code"] == "FORBIDDEN"
+    assert call(handler, "delete_task", {"task_id": task_id}, student)["code"] == "FORBIDDEN"
+    assert call(handler, "list_submissions", token=student)["code"] == "FORBIDDEN"
+    assert call(handler, "run_custom", {"code": "print(1)", "input": ""}, student)["code"] == "FORBIDDEN"
 
 
-def test_teacher_cannot_submit_quiz(env, teacher, lesson_id):
+def test_teacher_cannot_submit(env, teacher, task_id):
     handler, _ = env
-    r = call(handler, "submit_quiz", {"lesson_id": lesson_id, "answers": {}}, teacher)
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, teacher)
     assert r["code"] == "FORBIDDEN"
 
 
@@ -163,18 +181,22 @@ def test_teacher_cannot_submit_quiz(env, teacher, lesson_id):
 def test_teacher_lesson_crud(env, teacher):
     handler, _ = env
     r = call(handler, "create_lesson", {
-        "title": "SQLi", "topic": "sqli", "content": "text", "order_num": 1
+        "title": "Loops", "topic": "loops", "content": "text", "order_num": 1,
+        "video_url": "https://example.com/video",
     }, teacher)
     lid = r["data"]["id"]
 
     r = call(handler, "update_lesson", {
-        "lesson_id": lid, "title": "SQLi 2", "topic": "sqli", "content": "new", "order_num": 2
+        "lesson_id": lid, "title": "Loops 2", "topic": "loops", "content": "new", "order_num": 2
     }, teacher)
     assert r["status"] == "ok"
 
     lesson = call(handler, "get_lesson", {"lesson_id": lid}, teacher)["data"]["lesson"]
-    assert lesson["title"] == "SQLi 2"
+    assert lesson["title"] == "Loops 2"
     assert lesson["content"] == "new"
+    # video_url не прислали при изменении: ссылка стала пустой
+    assert lesson["video_url"] == ""
+    assert lesson["tasks"] == []
 
     assert len(call(handler, "list_lessons", token=teacher)["data"]["lessons"]) == 1
     assert call(handler, "delete_lesson", {"lesson_id": lid}, teacher)["status"] == "ok"
@@ -182,45 +204,13 @@ def test_teacher_lesson_crud(env, teacher):
     assert call(handler, "delete_lesson", {"lesson_id": lid}, teacher)["code"] == "NOT_FOUND"
 
 
-def test_teacher_question_crud(env, teacher, lesson_id):
+@pytest.mark.parametrize("url", ["http://example.com", "javascript:alert(1)", "file:///etc/passwd", 5])
+def test_bad_video_url_rejected(env, teacher, url):
     handler, _ = env
-    questions = call(handler, "list_questions", {"lesson_id": lesson_id}, teacher)["data"]["questions"]
-    assert len(questions) == 3
-    assert questions[0]["correct_answer"] == "A"
-
-    qid = questions[0]["id"]
-    r = call(handler, "update_question", {
-        "question_id": qid, "text": "Q1 new", "options": ["A", "B", "C"], "correct_answer": "C"
+    r = call(handler, "create_lesson", {
+        "title": "L", "topic": "t", "content": "c", "order_num": 1, "video_url": url
     }, teacher)
-    assert r["status"] == "ok"
-    q = call(handler, "list_questions", {"lesson_id": lesson_id}, teacher)["data"]["questions"][0]
-    assert q["text"] == "Q1 new"
-    assert q["correct_answer"] == "C"
-
-    assert call(handler, "delete_question", {"question_id": qid}, teacher)["status"] == "ok"
-    assert call(handler, "delete_question", {"question_id": qid}, teacher)["code"] == "NOT_FOUND"
-
-
-@pytest.mark.parametrize("bad", [
-    {"kind": "choice", "options": ["A"], "correct_answer": "A"},             # меньше 2 вариантов
-    {"kind": "choice", "options": ["A", "B", "C", "D", "E"], "correct_answer": "A"},  # больше 4
-    {"kind": "choice", "options": ["A", "B"], "correct_answer": "Z"},        # ответа нет среди вариантов
-    {"kind": "choice", "options": ["A", ""], "correct_answer": "A"},         # пустой вариант
-    {"kind": "magic", "options": None, "correct_answer": "A"},               # неизвестный тип
-])
-def test_bad_question_rejected(env, teacher, lesson_id, bad):
-    handler, _ = env
-    data = {"lesson_id": lesson_id, "text": "Q?"}
-    data.update(bad)
-    assert call(handler, "create_question", data, teacher)["code"] == "BAD_REQUEST"
-
-
-def test_question_for_missing_lesson(env, teacher):
-    handler, _ = env
-    r = call(handler, "create_question", {
-        "lesson_id": 999, "kind": "open", "text": "Q?", "options": None, "correct_answer": "x"
-    }, teacher)
-    assert r["code"] == "NOT_FOUND"
+    assert r["code"] == "BAD_REQUEST"
 
 
 def test_too_long_title(env, teacher):
@@ -231,49 +221,209 @@ def test_too_long_title(env, teacher):
     assert r["code"] == "BAD_REQUEST"
 
 
-# ---------- квиз ученика ----------
-
-def test_quiz_flow(env, student, lesson_id):
-    handler, db = env
-
-    quiz = call(handler, "get_quiz", {"lesson_id": lesson_id}, student)["data"]["questions"]
-    assert len(quiz) == 3
-    # правильные ответы ученику не отправляются
-    assert all("correct_answer" not in q for q in quiz)
-
-    q1, q2, q3 = quiz
-    # ключи в JSON всегда строки, поэтому id вопроса передаём как строку
-    answers = {str(q1["id"]): "A", str(q2["id"]): "C", str(q3["id"]): "my open answer"}
-    r = call(handler, "submit_quiz", {"lesson_id": lesson_id, "answers": answers}, student)
-    assert r["status"] == "ok"
-    # баллы считаются только по вопросам с вариантами: 1 из 2
-    assert r["data"]["score"] == 1
-    assert r["data"]["total"] == 2
-    results = {item["question_id"]: item["correct"] for item in r["data"]["results"]}
-    assert results == {q1["id"]: True, q2["id"]: False, q3["id"]: None}
-
-    progress = call(handler, "my_progress", token=student)["data"]["attempts"]
-    assert len(progress) == 1
-    assert progress[0]["lesson_title"] == "XSS"
-
-
-def test_quiz_missing_answers_count_as_wrong(env, student, lesson_id):
+def test_teacher_task_crud(env, teacher, lesson_id, task_id):
     handler, _ = env
-    r = call(handler, "submit_quiz", {"lesson_id": lesson_id, "answers": {}}, student)
-    assert r["data"]["score"] == 0
-    assert r["data"]["total"] == 2
+    lesson = call(handler, "get_lesson", {"lesson_id": lesson_id}, teacher)["data"]["lesson"]
+    assert lesson["tasks"] == [{"id": task_id, "title": "Double", "order_num": 1}]
+
+    # учитель видит все тесты, включая скрытые
+    task = call(handler, "get_task", {"task_id": task_id}, teacher)["data"]["task"]
+    assert len(task["tests"]) == 2
+    assert task["tests"][1]["is_hidden"] is True
+
+    changed = task_data(lesson_id, task_id=task_id, title="Triple", tests=[
+        {"input": "1", "expected_output": "3", "is_hidden": False},
+    ])
+    assert call(handler, "save_task", changed, teacher)["data"]["id"] == task_id
+    task = call(handler, "get_task", {"task_id": task_id}, teacher)["data"]["task"]
+    assert task["title"] == "Triple"
+    assert len(task["tests"]) == 1
+
+    assert call(handler, "delete_task", {"task_id": task_id}, teacher)["status"] == "ok"
+    assert call(handler, "get_task", {"task_id": task_id}, teacher)["code"] == "NOT_FOUND"
+    assert call(handler, "delete_task", {"task_id": task_id}, teacher)["code"] == "NOT_FOUND"
+    assert call(handler, "save_task", changed, teacher)["code"] == "NOT_FOUND"
 
 
-def test_quiz_for_missing_lesson(env, student):
+@pytest.mark.parametrize("changes", [
+    {"tests": []},                                                     # нет тестов
+    {"tests": [{"input": "1", "expected_output": "2", "is_hidden": False}] * 21},  # больше 20
+    {"tests": [{"input": "1", "expected_output": "2"}]},               # нет is_hidden
+    {"tests": [{"input": 1, "expected_output": "2", "is_hidden": False}]},  # вход не текст
+    {"tests": [{"input": "x" * 4097, "expected_output": "2", "is_hidden": False}]},
+    {"tests": "not a list"},
+    {"title": ""},
+    {"statement": "x" * 5001},
+    {"starter_code": "x" * (10 * 1024 + 1)},
+    {"task_id": "abc"},
+])
+def test_bad_task_rejected(env, teacher, lesson_id, changes):
     handler, _ = env
-    assert call(handler, "get_quiz", {"lesson_id": 999}, student)["code"] == "NOT_FOUND"
-    r = call(handler, "submit_quiz", {"lesson_id": 999, "answers": {}}, student)
+    r = call(handler, "save_task", task_data(lesson_id, **changes), teacher)
+    assert r["code"] == "BAD_REQUEST"
+
+
+def test_task_for_missing_lesson(env, teacher):
+    handler, _ = env
+    r = call(handler, "save_task", task_data(999), teacher)
     assert r["code"] == "NOT_FOUND"
 
 
-def test_teacher_sees_all_results(env, teacher, student, lesson_id):
+# ---------- ученик: задачи и сдачи ----------
+
+def test_student_get_task_hides_hidden_tests(env, student, task_id):
     handler, _ = env
-    call(handler, "submit_quiz", {"lesson_id": lesson_id, "answers": {}}, student)
-    results = call(handler, "list_results", token=teacher)["data"]["attempts"]
-    assert len(results) == 1
-    assert results[0]["username"] == "sasha"
+    task = call(handler, "get_task", {"task_id": task_id}, student)["data"]["task"]
+    assert task["statement"] == "Print n * 2"
+    assert task["starter_code"] == "n = int(input())\n"
+    # только видимый тест, скрытого ученик не получает вообще
+    assert task["tests"] == [{"input": "2", "expected_output": "4"}]
+
+
+def test_submit_scores_with_hidden(env, student, task_id):
+    handler, db = env
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    assert r["status"] == "ok", r
+    data = r["data"]
+    assert (data["passed"], data["total"]) == (2, 2)
+    assert data["ai_pending"] is False
+
+    visible, hidden = data["tests"]
+    assert visible["input"] == "2"
+    assert visible["stdout"] == "4\n"
+    # у скрытого теста ученик видит только статус
+    assert hidden == {"n": 2, "hidden": True, "status": "ok", "passed": True}
+
+    sub = db.get_submission(data["submission_id"])
+    assert sub["code"] == GOOD
+    assert sub["passed"] == 2
+
+
+def test_hardcoded_answer_fails_hidden(env, student, task_id):
+    handler, _ = env
+    r = call(handler, "submit_code", {"task_id": task_id, "code": ONLY_VISIBLE}, student)
+    assert (r["data"]["passed"], r["data"]["total"]) == (1, 2)
+
+
+def test_submit_splits_visible_and_hidden_requests(env, student, task_id):
+    handler, _ = env
+    call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    calls = sorted(inputs for code, inputs in handler.runner.calls)
+    # два отдельных запуска: в одном только видимые входы, в другом только скрытые
+    assert calls == [["2"], ["50"]]
+    # ожидаемые ответы не ушли в runner ни разу
+    for code, inputs in handler.runner.calls:
+        assert "4" not in inputs and "100" not in inputs
+
+
+def test_run_check_only_visible_not_saved(env, student, task_id):
+    handler, db = env
+    r = call(handler, "run_check", {"task_id": task_id, "code": GOOD}, student)
+    assert r["status"] == "ok", r
+    assert len(r["data"]["tests"]) == 1
+    assert r["data"]["tests"][0]["passed"] is True
+    assert handler.runner.calls == [(GOOD, ["2"])]
+    assert db.list_best_results() == []
+
+
+def test_error_shows_traceback(env, student, task_id):
+    handler, _ = env
+    r = call(handler, "submit_code", {"task_id": task_id, "code": "print(1/0)"}, student)
+    visible = r["data"]["tests"][0]
+    assert visible["status"] == "error"
+    assert "ZeroDivisionError" in visible["stderr"]
+    assert r["data"]["passed"] == 0
+
+
+def test_busy_when_check_running(env, student, task_id):
+    handler, _ = env
+    handler.runner.gate = threading.Event()
+    results = []
+    first = threading.Thread(target=lambda: results.append(
+        call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)))
+    first.start()
+    time.sleep(0.2)
+
+    # первая проверка ещё идёт: вторая получает BUSY
+    second = call(handler, "run_check", {"task_id": task_id, "code": GOOD}, student)
+    assert second["code"] == "BUSY"
+
+    handler.runner.gate.set()
+    first.join(10)
+    assert results[0]["status"] == "ok"
+
+
+def test_runner_down_not_saved_and_released(env, student, task_id):
+    handler, db = env
+    handler.runner.down = True
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    assert r["code"] == "RUNNER_DOWN"
+    assert db.list_best_results() == []
+
+    # ученик не "застрял": когда runner вернулся, сдача проходит
+    handler.runner.down = False
+    r = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)
+    assert r["status"] == "ok"
+
+
+def test_code_too_long(env, student, task_id):
+    handler, _ = env
+    r = call(handler, "submit_code", {"task_id": task_id, "code": "x" * (10 * 1024 + 1)}, student)
+    assert r["code"] == "BAD_REQUEST"
+    assert handler.runner.calls == []
+
+
+def test_submit_missing_task(env, student):
+    handler, _ = env
+    assert call(handler, "submit_code", {"task_id": 999, "code": GOOD}, student)["code"] == "NOT_FOUND"
+
+
+def test_student_cannot_read_other_submission(env, student, task_id):
+    handler, _ = env
+    sub_id = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)["data"]["submission_id"]
+
+    call(handler, "register", {"username": "dana", "password": "password123"})
+    dana = login(handler, "dana", "password123")
+    assert call(handler, "get_submission", {"submission_id": sub_id}, dana)["code"] == "NOT_FOUND"
+
+    # свою сдачу видит, скрытые тесты без деталей
+    mine = call(handler, "get_submission", {"submission_id": sub_id}, student)["data"]["submission"]
+    assert mine["code"] == GOOD
+    assert mine["tests"][1] == {"n": 2, "hidden": True, "status": "ok", "passed": True}
+
+
+def test_teacher_sees_full_results(env, teacher, student, task_id):
+    handler, _ = env
+    sub_id = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)["data"]["submission_id"]
+    sub = call(handler, "get_submission", {"submission_id": sub_id}, teacher)["data"]["submission"]
+    assert sub["username"] == "sasha"
+    assert sub["tests"][1]["input"] == "50"
+    assert sub["tests"][1]["expected"] == "100"
+
+
+def test_comment_and_progress(env, teacher, student, task_id):
+    handler, _ = env
+    call(handler, "submit_code", {"task_id": task_id, "code": ONLY_VISIBLE}, student)
+    sub_id = call(handler, "submit_code", {"task_id": task_id, "code": GOOD}, student)["data"]["submission_id"]
+
+    r = call(handler, "comment_submission", {"submission_id": sub_id, "comment": "Nice!"}, teacher)
+    assert r["status"] == "ok"
+    sub = call(handler, "get_submission", {"submission_id": sub_id}, student)["data"]["submission"]
+    assert sub["teacher_comment"] == "Nice!"
+
+    progress = call(handler, "my_progress", token=student)["data"]["results"]
+    assert len(progress) == 1
+    assert (progress[0]["best_passed"], progress[0]["total"], progress[0]["attempts"]) == (2, 2, 2)
+
+    everyone = call(handler, "list_submissions", token=teacher)["data"]["results"]
+    assert everyone[0]["username"] == "sasha"
+    assert everyone[0]["last_submission_id"] == sub_id
+
+    r = call(handler, "comment_submission", {"submission_id": 999, "comment": "x"}, teacher)
+    assert r["code"] == "NOT_FOUND"
+
+
+def test_teacher_run_custom(env, teacher):
+    handler, _ = env
+    r = call(handler, "run_custom", {"code": "print(input() + '!')", "input": "hi"}, teacher)
+    assert r["data"]["result"] == {"status": "ok", "stdout": "hi!\n", "stderr": ""}

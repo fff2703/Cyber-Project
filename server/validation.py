@@ -10,12 +10,14 @@
 TITLE_MAX = 100
 TOPIC_MAX = 50
 CONTENT_MAX = 20000
-QUESTION_MAX = 1000
-ANSWER_MAX = 1000
-OPTION_MAX = 200
+STATEMENT_MAX = 5000
+CODE_MAX = 10 * 1024       # код ученика и заготовка задачи
+TEST_IO_MAX = 4 * 1024     # вход и ожидаемый вывод одного теста
+COMMENT_MAX = 1000
+URL_MAX = 300
 
-MIN_OPTIONS = 2
-MAX_OPTIONS = 4
+TESTS_MIN = 1
+TESTS_MAX = 20
 
 
 class RequestError(Exception):
@@ -47,36 +49,52 @@ def get_int(data, key):
     return value
 
 
-def get_options(data, key):
-    """Достаёт список вариантов ответа: от 2 до 4 непустых строк"""
+def get_text(data, key, max_len):
+    """Как get_str, но пустая строка разрешена (код, вход теста, комментарий)"""
     value = data.get(key)
-    if not isinstance(value, list) or not (MIN_OPTIONS <= len(value) <= MAX_OPTIONS):
-        raise RequestError(
-            "BAD_REQUEST", f"Field '{key}' must be a list of {MIN_OPTIONS}-{MAX_OPTIONS} options"
-        )
-    for option in value:
-        if not isinstance(option, str) or option.strip() == "" or len(option) > OPTION_MAX:
-            raise RequestError(
-                "BAD_REQUEST", f"Every option must be text of 1-{OPTION_MAX} characters"
-            )
+    if not isinstance(value, str):
+        raise RequestError("BAD_REQUEST", f"Field '{key}' must be text")
+    if len(value) > max_len:
+        raise RequestError("BAD_REQUEST", f"Field '{key}' is longer than {max_len} characters")
     return value
 
 
-def get_question_fields(data, kind):
+def get_code(data, key="code"):
+    return get_text(data, key, CODE_MAX)
+
+
+def get_video_url(data):
     """
-    Проверяет текст, варианты и правильный ответ вопроса
-    choice: варианты обязательны, правильный ответ должен быть одним из них
-    open:   вариантов нет, правильный ответ это эталон для проверки
+    Ссылка на видео: пусто или https://...
+    Клиент откроет её в браузере, поэтому другие схемы (file://, javascript:)
+    сервер не принимает вообще
     """
-    text = get_str(data, "text", QUESTION_MAX)
-    if kind == "choice":
-        options = get_options(data, "options")
-        correct = get_str(data, "correct_answer", OPTION_MAX)
-        if correct not in options:
-            raise RequestError("BAD_REQUEST", "Correct answer must be one of the options")
-    elif kind == "open":
-        options = None
-        correct = get_str(data, "correct_answer", ANSWER_MAX)
-    else:
-        raise RequestError("BAD_REQUEST", "Question kind must be 'choice' or 'open'")
-    return text, options, correct
+    value = data.get("video_url", "")
+    if not isinstance(value, str) or len(value) > URL_MAX:
+        raise RequestError("BAD_REQUEST", "Field 'video_url' must be text up to 300 characters")
+    if value != "" and not value.startswith("https://"):
+        raise RequestError("BAD_REQUEST", "Video link must start with https://")
+    return value
+
+
+def get_tests(data):
+    """
+    Тесты задачи: список от 1 до 20 словарей {"input", "expected_output", "is_hidden"}
+    Возвращает новый список только с этими тремя полями
+    """
+    value = data.get("tests")
+    if not isinstance(value, list) or not (TESTS_MIN <= len(value) <= TESTS_MAX):
+        raise RequestError("BAD_REQUEST", f"A task needs {TESTS_MIN}-{TESTS_MAX} tests")
+
+    tests = []
+    for test in value:
+        if not isinstance(test, dict):
+            raise RequestError("BAD_REQUEST", "Every test must be an object")
+        if not isinstance(test.get("is_hidden"), bool):
+            raise RequestError("BAD_REQUEST", "Field 'is_hidden' must be true or false")
+        tests.append({
+            "input": get_text(test, "input", TEST_IO_MAX),
+            "expected_output": get_text(test, "expected_output", TEST_IO_MAX),
+            "is_hidden": test["is_hidden"],
+        })
+    return tests

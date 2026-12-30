@@ -12,6 +12,7 @@ from server.database import Database
 from server.seed import seed
 from server.server import Server
 from server.sessions import SessionManager
+from tests.fakes import FakeRunner
 from tools.gen_cert import generate_cert
 
 
@@ -38,9 +39,10 @@ def live_server(tmp_path):
     auth = AuthManager(db, pepper="test-pepper")
     sessions = SessionManager()
     seed(db, auth, config)
+    runner = FakeRunner()
 
     def make_handler(sock, addr):
-        return ClientHandler(sock, addr, db, auth, sessions)
+        return ClientHandler(sock, addr, db, auth, sessions, runner=runner)
 
     srv = Server(config, make_handler)
     srv.start_in_thread()

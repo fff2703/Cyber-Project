@@ -12,8 +12,10 @@ import sys
 from common.config import Config
 from server.ai_tutor import AITutor
 from server.auth import AuthManager
+from server.checker import ActiveChecks
 from server.client_handler import ClientHandler
 from server.database import Database
+from server.runner_client import RunnerClient
 from server.seed import seed
 from server.server import Server
 from server.sessions import SessionManager
@@ -44,6 +46,10 @@ def main():
         log.error("Certificate not found. Run first: python -m tools.gen_cert")
         sys.exit(1)
 
+    if not config.runner_token:
+        log.error("Configuration error: RUNNER_TOKEN is not set in .env")
+        sys.exit(1)
+
     db = Database(config.db_path)
     db.init_schema()
 
@@ -65,9 +71,15 @@ def main():
     else:
         log.info("AI tutor is disabled (no LLM_API_KEY in .env)")
 
+    # runner запускает код учеников, сам сервер Docker не трогает
+    runner = RunnerClient(config.runner_host, config.runner_port, config.runner_token)
+    log.info("Runner: %s:%s", config.runner_host, config.runner_port)
+    # один на весь сервер: кто из учеников сейчас ждёт проверку
+    active_checks = ActiveChecks()
+
     def make_handler(sock, addr):
         """Сервер вызывает эту функцию для каждого нового клиента"""
-        return ClientHandler(sock, addr, db, auth, sessions, ai_tutor)
+        return ClientHandler(sock, addr, db, auth, sessions, ai_tutor, runner, active_checks)
 
     server = Server(config, make_handler)
     try:
