@@ -1,0 +1,7 @@
+[tool.pytest.ini_options]
+markers = [
+    "docker: tests that start real Docker containers (skipped if Docker is not available)",
+]
+
+[tool.ruff]
+line-length = 120

@@ -16,6 +16,10 @@ import struct
 # защищает сервер от клиента, который пришлёт гигантские данные
 MAX_MESSAGE_SIZE = 64 * 1024
 
+# канал сервер <-> runner внутренний, а вывод 20 тестов бывает больше 64 KB,
+# поэтому там свой лимит побольше
+RUNNER_MESSAGE_MAX = 1024 * 1024
+
 # формат заголовка для struct:
 # "!" = порядок байтов сети (big-endian), "I" = беззнаковое целое 4 байта
 HEADER_FORMAT = "!I"
@@ -56,10 +60,11 @@ def send_message(sock, obj):
     sock.sendall(header + body)
 
 
-def recv_message(sock):
+def recv_message(sock, max_size=MAX_MESSAGE_SIZE):
     """
     Принимает одно сообщение и возвращает его как словарь
     Возвращает None, если клиент спокойно закрыл соединение
+    max_size - самое большое разрешённое тело сообщения
     """
     header = recv_exact(sock, HEADER_SIZE)
     if header is None:
@@ -69,7 +74,7 @@ def recv_message(sock):
     length = struct.unpack(HEADER_FORMAT, header)[0]
 
     # проверяем длину ДО того, как читать тело
-    if length > MAX_MESSAGE_SIZE:
+    if length > max_size:
         raise ProtocolError("MSG_TOO_LARGE", "Message is too large")
 
     body = recv_exact(sock, length)

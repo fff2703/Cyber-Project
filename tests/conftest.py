@@ -47,3 +47,21 @@ def live_server(tmp_path):
     srv.cafile = cert
     yield srv
     srv.stop()
+
+
+@pytest.fixture
+def docker_runner():
+    """
+    Настоящий Runner с настоящим Docker
+    Если Docker не запущен или образ песочницы не собран, тест пропускается
+    """
+    try:
+        import docker
+        client = docker.from_env()
+        client.ping()
+        client.images.get("codecell-sandbox")
+    except Exception:
+        pytest.skip("Docker or codecell-sandbox image is not available")
+
+    from runner.runner import Runner
+    return Runner(client, "test-token")
