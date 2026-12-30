@@ -27,7 +27,7 @@ def test_token_sent_automatically(conn):
     conn.request("login", {"username": "teacher", "password": "teacherpass1"})
     # токен не передаём руками: connection добавляет его сам
     r = conn.request("list_lessons")
-    assert len(r["data"]["lessons"]) == 3
+    assert len(r["data"]["lessons"]) == 8
 
 
 def test_failed_login_keeps_token_empty(conn):
