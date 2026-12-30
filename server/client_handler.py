@@ -61,11 +61,11 @@ class ClientHandler:
         # таблица команд: имя -> (метод, кому разрешено)
         # добавить команду = добавить строку сюда и написать метод
         self.commands = {
-            "register":        (self.cmd_register, NO_LOGIN),
-            "login":           (self.cmd_login, NO_LOGIN),
-            "logout":          (self.cmd_logout, ANY_ROLE),
-            "list_lessons":    (self.cmd_list_lessons, ANY_ROLE),
-            "get_lesson":      (self.cmd_get_lesson, ANY_ROLE),
+            "register":           (self.cmd_register, NO_LOGIN),
+            "login":              (self.cmd_login, NO_LOGIN),
+            "logout":             (self.cmd_logout, ANY_ROLE),
+            "list_lessons":       (self.cmd_list_lessons, ANY_ROLE),
+            "get_lesson":         (self.cmd_get_lesson, ANY_ROLE),
             "get_task":           (self.cmd_get_task, ANY_ROLE),
             "get_submission":     (self.cmd_get_submission, ANY_ROLE),
             "run_check":          (self.cmd_run_check, STUDENT),

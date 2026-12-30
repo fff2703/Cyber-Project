@@ -107,3 +107,19 @@ def test_several_clients_at_once(server, certs):
     for sock in clients:
         assert recv_message(sock)["status"] == "ok"
         sock.close()
+
+
+def test_cert_with_extra_ip(tmp_path):
+    # для клиента на другом компьютере: сертификат действителен и для IP сервера в сети
+    import ipaddress
+
+    from cryptography import x509
+
+    cert_path = str(tmp_path / "s.crt")
+    generate_cert(cert_path, str(tmp_path / "s.key"), extra_ips=["192.168.1.20"])
+    with open(cert_path, "rb") as f:
+        cert = x509.load_pem_x509_certificate(f.read())
+    san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    ips = san.get_values_for_type(x509.IPAddress)
+    assert ipaddress.ip_address("192.168.1.20") in ips
+    assert ipaddress.ip_address("127.0.0.1") in ips

@@ -68,3 +68,42 @@ def test_real_flood_proc_stdout(docker_runner):
     result = run_one(docker_runner, code)
     assert result["status"] in ("crashed", "error")
     assert_still_works(docker_runner)
+
+
+def test_real_hidden_inputs_do_not_leak(docker_runner, tmp_path):
+    """
+    Код ученика читает окружение главного процесса контейнера (/proc/1/environ):
+    там лежит TEST_INPUTS. Скрытые входы идут в другом контейнере,
+    поэтому в выводе видимого теста их нет
+    """
+    from server.auth import AuthManager
+    from server.client_handler import ClientHandler
+    from server.database import Database
+    from server.sessions import SessionManager
+
+    db = Database(str(tmp_path / "test.db"))
+    db.init_schema()
+    auth = AuthManager(db, pepper="test-pepper")
+    teacher = auth.create_teacher("teacher", "teacherpass1")
+    lesson_id = db.create_lesson("L", "t", "c", 1, teacher)
+    tests = [
+        {"input": "visible-in", "expected_output": "x", "is_hidden": False},
+        {"input": "SECRET-HIDDEN-IN", "expected_output": "x", "is_hidden": True},
+    ]
+    task_id = db.save_task(None, lesson_id, "Leak", "s", "", 1, tests)
+    auth.register("dana", "danapass123")
+
+    # Runner.run и RunnerClient.run принимают одно и то же, поэтому сервер работает с настоящим Docker
+    handler = ClientHandler(None, ("127.0.0.1", 1), db, auth, SessionManager(), runner=docker_runner)
+    login = {"username": "dana", "password": "danapass123"}
+    token = handler.dispatch({"cmd": "login", "data": login})["data"]["token"]
+    code = 'data = open("/proc/1/environ", "rb").read().decode(errors="replace")\ninput()\nprint(data)\n'
+    request = {"cmd": "submit_code", "token": token, "data": {"task_id": task_id, "code": code}}
+    response = handler.dispatch(request)
+    assert response["status"] == "ok", response
+
+    visible = db.get_submission(response["data"]["submission_id"])["results"][0]
+    # путь утечки настоящий: свой вход код видит
+    assert "visible-in" in visible["stdout"]
+    # а скрытый вход до него не дошёл
+    assert "SECRET-HIDDEN-IN" not in visible["stdout"]
