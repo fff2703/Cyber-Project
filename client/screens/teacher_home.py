@@ -51,15 +51,15 @@ class TeacherHomeScreen(BaseScreen):
             side="left", fill="x", expand=True, padx=15, pady=12
         )
 
-        # кнопки справа налево: Delete, Questions, Edit
+        # кнопки справа налево: Delete, Tasks, Edit
         theme.button(
             row, text="Delete", width=80,
             **theme.DANGER_BUTTON,
             command=lambda: self.delete_lesson(lesson),
         ).pack(side="right", padx=(5, 15))
         theme.button(
-            row, text="Questions", width=100,
-            command=lambda: self.open_questions(lesson), **theme.SECONDARY_BUTTON,
+            row, text="Tasks", width=100,
+            command=lambda: self.open_lesson(lesson["id"]), **theme.SECONDARY_BUTTON,
         ).pack(side="right", padx=5)
         theme.button(
             row, text="Edit", width=80,
@@ -67,10 +67,10 @@ class TeacherHomeScreen(BaseScreen):
         ).pack(side="right", padx=5)
 
     def delete_lesson(self, lesson):
-        # подтверждение: удаление урока удаляет и его вопросы, и попытки учеников
+        # подтверждение: удаление урока удаляет и его задачи, и сдачи учеников
         sure = messagebox.askyesno(
             "Delete lesson",
-            f"Delete '{lesson['title']}'?\nIts questions and student results will be deleted too.",
+            f"Delete '{lesson['title']}'?\nIts tasks and student submissions will be deleted too.",
         )
         if not sure:
             return
@@ -87,10 +87,10 @@ class TeacherHomeScreen(BaseScreen):
         from client.screens.lesson_editor import LessonEditorScreen
         self.app.show(LessonEditorScreen, lesson_id=lesson_id)
 
-    def open_questions(self, lesson):
-        from client.screens.questions import QuestionsScreen
-        self.app.show(QuestionsScreen, lesson_id=lesson["id"], lesson_title=lesson["title"])
+    def open_lesson(self, lesson_id):
+        from client.screens.lesson import LessonScreen
+        self.app.show(LessonScreen, lesson_id=lesson_id)
 
     def open_results(self):
-        from client.screens.results import ResultsScreen
-        self.app.show(ResultsScreen)
+        from client.screens.submissions import SubmissionsScreen
+        self.app.show(SubmissionsScreen)

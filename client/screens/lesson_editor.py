@@ -20,15 +20,15 @@ class LessonEditorScreen(BaseScreen):
         form.pack(fill="both", expand=True, padx=30, pady=15)
         # колонка 1 (поля ввода) растягивается по ширине
         form.grid_columnconfigure(1, weight=1)
-        # строка 3 (текст урока) растягивается по высоте
-        form.grid_rowconfigure(3, weight=1)
+        # строка 4 (текст урока) растягивается по высоте
+        form.grid_rowconfigure(4, weight=1)
 
         ctk.CTkLabel(form, text="Title").grid(row=0, column=0, sticky="w", pady=5)
         self.title = ctk.CTkEntry(form)
         self.title.grid(row=0, column=1, sticky="ew", pady=5)
 
         ctk.CTkLabel(form, text="Topic").grid(row=1, column=0, sticky="w", pady=5)
-        self.topic = ctk.CTkEntry(form, placeholder_text="for example: sqli")
+        self.topic = ctk.CTkEntry(form, placeholder_text="for example: loops")
         self.topic.grid(row=1, column=1, sticky="ew", pady=5)
 
         ctk.CTkLabel(form, text="Order").grid(row=2, column=0, sticky="w", padx=(0, 15), pady=5)
@@ -36,9 +36,14 @@ class LessonEditorScreen(BaseScreen):
         self.order.grid(row=2, column=1, sticky="w", pady=5)
         self.order.insert(0, "1")
 
-        ctk.CTkLabel(form, text="Text").grid(row=3, column=0, sticky="nw", pady=5)
-        self.content = ctk.CTkTextbox(form, wrap="word", font=theme.text_font())
-        self.content.grid(row=3, column=1, sticky="nsew", pady=5)
+        ctk.CTkLabel(form, text="Video").grid(row=3, column=0, sticky="w", pady=5)
+        self.video_url = ctk.CTkEntry(form, placeholder_text="https://... (optional)")
+        self.video_url.grid(row=3, column=1, sticky="ew", pady=5)
+
+        ctk.CTkLabel(form, text="Text").grid(row=4, column=0, sticky="nw", pady=5)
+        # моноширинный шрифт: учитель видит примеры кода так же, как ученик
+        self.content = ctk.CTkTextbox(form, wrap="word", font=theme.code_font())
+        self.content.grid(row=4, column=1, sticky="nsew", pady=5)
 
         self.status = self.add_status()
         self.save_button = theme.button(self, text="Save", height=40, command=self.save)
@@ -56,6 +61,8 @@ class LessonEditorScreen(BaseScreen):
         self.order.delete(0, "end")
         self.order.insert(0, str(lesson["order_num"]))
         self.content.insert("1.0", lesson["content"])
+        if lesson["video_url"]:
+            self.video_url.insert(0, lesson["video_url"])
         self.save_button.configure(state="normal")
 
     def save(self):
@@ -71,6 +78,7 @@ class LessonEditorScreen(BaseScreen):
             "topic": self.topic.get().strip(),
             "content": self.content.get("1.0", "end-1c").strip(),
             "order_num": order_num,
+            "video_url": self.video_url.get().strip(),
         }
 
         if self.lesson_id is None:

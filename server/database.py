@@ -342,13 +342,15 @@ class Database:
         """
         sql = (
             "SELECT s.user_id, u.username, s.task_id, t.title AS task_title, t.lesson_id, "
+            "l.title AS lesson_title, "
             "MAX(s.passed) AS best_passed, MAX(s.total) AS total, "
             "COUNT(*) AS attempts, MAX(s.id) AS last_submission_id "
             "FROM submissions s "
             "JOIN users u ON u.id = s.user_id "
             "JOIN tasks t ON t.id = s.task_id "
+            "JOIN lessons l ON l.id = t.lesson_id "
         )
-        group = "GROUP BY s.user_id, s.task_id ORDER BY u.username, t.lesson_id, t.order_num, t.id"
+        group = "GROUP BY s.user_id, s.task_id ORDER BY u.username, l.order_num, t.order_num, t.id"
         if user_id is None:
             return self._fetch_all(sql + group)
         return self._fetch_all(sql + "WHERE s.user_id = ? " + group, (user_id,))

@@ -215,6 +215,7 @@ def test_best_results(db, lesson_id):
     assert row["username"] == "sasha"
     assert row["task_title"] == "Double"
     assert row["lesson_id"] == lesson_id
+    assert row["lesson_title"] == db.get_lesson(lesson_id)["title"]
     assert (row["best_passed"], row["total"], row["attempts"]) == (3, 3, 2)
     assert row["last_submission_id"] == last
 
