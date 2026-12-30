@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from server.auth import AuthManager, AuthError, MAX_FAILED_ATTEMPTS
+from server.auth import MAX_FAILED_ATTEMPTS, AuthError, AuthManager
 from server.database import Database
 
 IP = "127.0.0.1"

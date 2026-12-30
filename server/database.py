@@ -11,7 +11,6 @@ import json
 import sqlite3
 import threading
 
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

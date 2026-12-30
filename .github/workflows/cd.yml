@@ -1,0 +1,64 @@
+# CD: после зелёного CI на ветке main собираем три образа,
+# проверяем их сканером Trivy и публикуем в GitHub Container Registry (ghcr.io)
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write   # нужно, чтобы отправить образы в ghcr.io
+
+jobs:
+  publish:
+    # только если CI прошёл успешно и это был push, а не pull request
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: server
+            dockerfile: server/Dockerfile
+            context: .
+          - name: runner
+            dockerfile: runner/Dockerfile
+            context: .
+          - name: sandbox
+            dockerfile: sandbox/Dockerfile
+            context: sandbox
+    env:
+      IMAGE: ghcr.io/fff2703/codecell-${{ matrix.name }}
+      # тот коммит, который проверил CI
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Build image
+        run: docker build -f ${{ matrix.dockerfile }} -t $IMAGE:$SHA -t $IMAGE:latest ${{ matrix.context }}
+
+      # образ с критической уязвимостью, у которой есть исправление, не публикуется
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ env.SHA }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      # вход в ghcr.io встроенным токеном: отдельный секрет не нужен
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        run: |
+          docker push $IMAGE:$SHA
+          docker push $IMAGE:latest

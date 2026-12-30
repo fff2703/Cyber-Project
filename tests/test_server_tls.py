@@ -4,7 +4,7 @@ import ssl
 import pytest
 
 from common.config import Config
-from common.protocol import send_message, recv_message, ok
+from common.protocol import ok, recv_message, send_message
 from server.server import Server
 from tools.gen_cert import generate_cert
 

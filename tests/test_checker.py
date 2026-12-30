@@ -1,7 +1,13 @@
 """Тесты проверки вывода: сравнение, подсчёт баллов, что видит ученик"""
 
 from server.checker import (
-    SHOW_MAX, ActiveChecks, count_passed, for_student, for_teacher, grade, normalize,
+    SHOW_MAX,
+    ActiveChecks,
+    count_passed,
+    for_student,
+    for_teacher,
+    grade,
+    normalize,
 )
 
 

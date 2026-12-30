@@ -1,0 +1,52 @@
+# CI: на каждый push и pull request проверяем стиль, безопасность и тесты
+# Если хоть одна проверка красная, CD не запускается и образы не публикуются
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# по умолчанию токену workflow хватает только чтения кода
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      # actions закреплены по SHA коммита: подменить код по старому тегу не получится
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      # правила ruff в pyproject.toml
+      - run: ruff check .
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install bandit pip-audit
+      # bandit ищет опасные места в коде, -ll: средняя и высокая важность
+      - run: bandit -r server runner sandbox common -ll
+      # pip-audit ищет известные уязвимости в зависимостях
+      # CVE-2026-137940 (pillow, ImageMath): исправленной версии нет,
+      # а ImageMath в проекте не используется (pillow только открывает свой логотип)
+      - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      # образ песочницы нужен тестам с настоящим Docker (tests/test_runner_docker.py)
+      - run: docker build -t codecell-sandbox sandbox
+      - run: python -m pytest -v

@@ -3,8 +3,8 @@ from tkinter import messagebox
 import customtkinter as ctk
 
 from client import theme
-from client.screens.base import BaseScreen
 from client.screens import results_view
+from client.screens.base import BaseScreen
 
 TESTS_MAX = 20  # столько же разрешает сервер
 

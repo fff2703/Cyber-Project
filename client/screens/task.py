@@ -1,8 +1,8 @@
 import customtkinter as ctk
 
 from client import theme
-from client.screens.base import BaseScreen
 from client.screens import results_view
+from client.screens.base import BaseScreen
 
 # AI пишет отзыв в фоне: спрашиваем сервер раз в 2 секунды, не больше 15 раз (30 секунд)
 POLL_EVERY_MS = 2000

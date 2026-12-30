@@ -7,7 +7,7 @@ import threading
 
 import pytest
 
-from common.protocol import MAX_MESSAGE_SIZE, send_message, recv_message
+from common.protocol import MAX_MESSAGE_SIZE, recv_message, send_message
 
 
 @pytest.fixture

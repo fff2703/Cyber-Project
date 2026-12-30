@@ -1,8 +1,8 @@
 import customtkinter as ctk
 
 from client import theme
-from client.screens.base import BaseScreen
 from client.screens import results_view
+from client.screens.base import BaseScreen
 
 
 class SubmissionScreen(BaseScreen):

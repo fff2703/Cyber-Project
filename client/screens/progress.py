@@ -1,7 +1,6 @@
 import customtkinter as ctk
 
 from client import theme
-
 from client.screens.base import BaseScreen
 
 

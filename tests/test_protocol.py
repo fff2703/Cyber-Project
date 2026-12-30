@@ -6,10 +6,10 @@ import pytest
 from common.protocol import (
     MAX_MESSAGE_SIZE,
     ProtocolError,
-    send_message,
-    recv_message,
-    ok,
     error,
+    ok,
+    recv_message,
+    send_message,
 )
 
 

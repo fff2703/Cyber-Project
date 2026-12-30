@@ -13,13 +13,25 @@ import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from common.protocol import ProtocolError, recv_message, send_message, ok, error
+from common.protocol import ProtocolError, error, ok, recv_message, send_message
 from server.auth import AuthError
 from server.checker import ActiveChecks, count_passed, for_student, for_teacher, grade
 from server.runner_client import RunnerDown
 from server.validation import (
-    RequestError, get_str, get_int, get_text, get_code, get_tests, get_video_url,
-    TITLE_MAX, TOPIC_MAX, CONTENT_MAX, STATEMENT_MAX, CODE_MAX, TEST_IO_MAX, COMMENT_MAX,
+    CODE_MAX,
+    COMMENT_MAX,
+    CONTENT_MAX,
+    STATEMENT_MAX,
+    TEST_IO_MAX,
+    TITLE_MAX,
+    TOPIC_MAX,
+    RequestError,
+    get_code,
+    get_int,
+    get_str,
+    get_tests,
+    get_text,
+    get_video_url,
 )
 
 log = logging.getLogger("codecell.handler")

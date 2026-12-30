@@ -5,3 +5,7 @@ markers = [
 
 [tool.ruff]
 line-length = 120
+
+[tool.ruff.lint]
+# E, W - стиль PEP 8, F - ошибки (неиспользуемые импорты, неизвестные имена), I - порядок импортов
+select = ["E", "W", "F", "I"]

@@ -51,7 +51,8 @@ SANDBOX_OPTIONS = {
     "network_mode": "none",            # нет сети: ни наружу, ни к серверу
     "read_only": True,                 # файлы образа нельзя менять
     # писать можно только в /tmp: 16 МБ в памяти, запускать оттуда программы нельзя
-    "tmpfs": {"/tmp": "size=16m,noexec,nosuid"},
+    # bandit B108: это /tmp внутри одноразового контейнера: отдельный tmpfs, не /tmp хоста
+    "tmpfs": {"/tmp": "size=16m,noexec,nosuid"},  # nosec B108
     "mem_limit": "128m",               # не съест память машины
     "memswap_limit": "128m",           # и swap тоже
     "nano_cpus": 500_000_000,          # половина одного ядра

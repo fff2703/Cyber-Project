@@ -10,7 +10,7 @@ import socket
 import ssl
 import threading
 
-from common.protocol import ProtocolError, send_message, recv_message
+from common.protocol import ProtocolError, recv_message, send_message
 
 # сколько секунд ждём ответа сервера
 RESPONSE_TIMEOUT = 60  # сдача может постоять в очереди runner, плюс до 15 секунд на контейнер

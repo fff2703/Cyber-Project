@@ -2,7 +2,7 @@ import ssl
 
 import pytest
 
-from client.connection import ServerConnection, ConnectionLost
+from client.connection import ConnectionLost, ServerConnection
 from tools.gen_cert import generate_cert
 
 
