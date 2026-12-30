@@ -8,3 +8,7 @@ logs/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# том с базой, если монтировать папку вместо тома
+data/
+.ruff_cache/

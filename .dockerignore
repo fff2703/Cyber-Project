@@ -1,0 +1,18 @@
+# в образы не попадают секреты, сертификаты, базы и логи
+.env
+certs/
+*.db
+data/
+logs/
+
+# и всё, что для работы сервиса не нужно
+.git/
+.github/
+.superpowers/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+docs/
+tests/
+client/

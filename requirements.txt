@@ -4,3 +4,7 @@ cryptography
 pytest
 anthropic
 pillow
+docker
+ruff
+bandit
+pip-audit

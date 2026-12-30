@@ -1,0 +1,70 @@
+# CodeCell: запуск всех сервисов одной командой
+#
+# Первый раз (собрать образы, в том числе песочницу):
+#     docker compose --profile build build
+# Запуск:
+#     docker compose up -d
+# Остановка:
+#     docker compose down
+#
+# Перед запуском нужны файл .env и сертификат: python -m tools.gen_cert
+
+services:
+  # TLS-сервер: уроки, задачи, сдачи, AI-отзывы. Docker недоступен
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: codecell-server
+    restart: unless-stopped
+    ports:
+      - "5555:5555"
+    env_file: .env
+    environment:
+      # эти значения важнее строк из .env: внутри контейнера адреса другие
+      HOST: 0.0.0.0
+      DB_PATH: /data/codecell.db
+      RUNNER_HOST: runner
+    volumes:
+      - data:/data
+      - logs:/app/logs
+      - ./certs:/app/certs:ro
+    networks:
+      - default
+      - internal
+    depends_on:
+      - runner
+
+  # запускает код учеников в одноразовых контейнерах песочницы
+  # единственный сервис с docker.sock, наружу порт не открыт
+  runner:
+    build:
+      context: .
+      dockerfile: runner/Dockerfile
+    image: codecell-runner
+    restart: unless-stopped
+    environment:
+      # только один секрет из .env, остальные (PEPPER, LLM_API_KEY) runner не получает
+      RUNNER_TOKEN: ${RUNNER_TOKEN}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - internal
+
+  # образ песочницы: сервисом не запускается, только собирается
+  # контейнеры из него создаёт runner, по одному на каждую проверку
+  sandbox:
+    build:
+      context: sandbox
+    image: codecell-sandbox
+    profiles: ["build"]
+
+networks:
+  # internal: true - у этой сети нет выхода в интернет
+  # по ней сервер говорит с runner, и больше никто
+  internal:
+    internal: true
+
+volumes:
+  data:
+  logs:
