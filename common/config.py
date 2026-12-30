@@ -25,3 +25,9 @@ class Config:
 
         # пустая строка превращается в None: AI просто выключен
         self.llm_api_key = os.getenv("LLM_API_KEY") or None
+
+        # runner: сервис, который запускает код учеников в песочнице
+        self.runner_host = os.getenv("RUNNER_HOST", "127.0.0.1")
+        self.runner_port = int(os.getenv("RUNNER_PORT", "6000"))
+        # общий секрет сервера и runner, значения по умолчанию нет
+        self.runner_token = os.getenv("RUNNER_TOKEN", "")
