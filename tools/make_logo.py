@@ -1,5 +1,6 @@
 """
-Рисует логотип WebShield: контур щита с буквой W внутри
+Рисует логотип CodeCell: контур скруглённого квадрата со знаком >_ внутри
+(так выглядит приглашение командной строки: "здесь пишут код")
 
 Запуск из корня проекта (нужен только если захочешь поменять логотип):
     python -m tools.make_logo
@@ -26,16 +27,14 @@ def draw_logo():
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    # щит: прямой верх, прямые бока до середины, внизу острый угол
-    left, right = n * 0.12, n * 0.88
-    top, bottom = n * 0.06, n * 0.94
-    middle = top + (bottom - top) * 0.55
-    shield = [(left, top), (right, top), (right, middle), (n / 2, bottom), (left, middle)]
-    d.polygon(shield, outline=ACCENT, width=int(n * 0.08))
+    # контур квадрата со скруглёнными углами, отступ от краёв 10%
+    margin = n * 0.1
+    box = [margin, margin, n - margin, n - margin]
+    d.rounded_rectangle(box, radius=int(n * 0.08), outline=ACCENT, width=int(n * 0.08))
 
-    # буква W по центру верхней части щита
-    font = ImageFont.truetype(FONT_FILE, int(n * 0.38))
-    d.text((n / 2, n * 0.41), "W", font=font, fill=ACCENT, anchor="mm")
+    # знак >_ по центру, чуть выше середины: подчёркивание визуально тянет вниз
+    font = ImageFont.truetype(FONT_FILE, int(n * 0.36))
+    d.text((n / 2, n * 0.47), ">_", font=font, fill=ACCENT, anchor="mm")
 
     return img.resize((SIZE, SIZE), Image.LANCZOS)
 

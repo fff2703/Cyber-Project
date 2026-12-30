@@ -18,7 +18,7 @@ class LoginScreen(BaseScreen):
                      font=theme.title_font(), anchor="w").pack(
             fill="x", padx=40, pady=(36, 2)
         )
-        ctk.CTkLabel(card, text="Learn web security step by step",
+        ctk.CTkLabel(card, text="Learn Python by writing real code",
                      text_color=theme.MUTED_TEXT, anchor="w").pack(fill="x", padx=40, pady=(0, 14))
 
         self.username = self.add_field(card, "Username")

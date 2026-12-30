@@ -19,7 +19,7 @@ CLIENT_TIMEOUT = 300
 # как часто главный цикл проверяет, не пора ли остановиться (секунды)
 ACCEPT_TIMEOUT = 1.0
 
-log = logging.getLogger("webshield.server")
+log = logging.getLogger("codecell.server")
 
 
 class Server:

@@ -37,7 +37,7 @@ class BaseScreen(ctk.CTkFrame):
         # логотип в правом верхнем углу: значок и название
         # side="right" ставит элементы справа налево, поэтому логотип идёт первым
         ctk.CTkLabel(
-            header, text=" WebShield", image=theme.logo_image(30),
+            header, text=" CodeCell", image=theme.logo_image(30),
             compound="left", font=theme.heading_font(),
         ).pack(side="right", padx=(10, 20), pady=12)
 

@@ -6,7 +6,7 @@
 без градиентов и лишних цветов
 
 Цвета всех стандартных виджетов (кнопки, поля ввода, прокрутка) заданы в файле
-webshield_theme.json. Здесь только то, что экраны используют сами
+codecell_theme.json. Здесь только то, что экраны используют сами
 """
 
 import os
@@ -15,16 +15,16 @@ import sys
 import customtkinter as ctk
 from PIL import Image
 
-APP_NAME = "WebShield Academy"
+APP_NAME = "CodeCell"
 
-THEME_FILE = os.path.join(os.path.dirname(__file__), "webshield_theme.json")
+THEME_FILE = os.path.join(os.path.dirname(__file__), "codecell_theme.json")
 
 # шрифт заголовков и кнопок лежит в проекте, ставить его в систему не нужно
 # лицензия SIL Open Font License, текст в client/fonts/OFL.txt
 HEADING_FONT_FILE = os.path.join(os.path.dirname(__file__), "fonts", "SpaceGrotesk-Bold.ttf")
 HEADING_FAMILY = "Space Grotesk"
 
-# логотип: контур щита с буквой W (рисует tools/make_logo.py)
+# логотип: скруглённый квадрат со знаком >_ (рисует tools/make_logo.py)
 LOGO_FILE = os.path.join(os.path.dirname(__file__), "assets", "logo.png")
 
 # ---------- цвета ----------
@@ -106,7 +106,7 @@ def apply_theme():
 # ---------- шрифты ----------
 # шрифты создаются функциями: CTkFont можно создать только после окна
 # заголовки, названия и кнопки: Space Grotesk
-# обычный текст: системный шрифт из webshield_theme.json (Segoe UI на Windows)
+# обычный текст: системный шрифт из codecell_theme.json (Segoe UI на Windows)
 
 def title_font():
     return ctk.CTkFont(family=HEADING_FAMILY, size=26, weight="bold")

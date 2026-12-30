@@ -38,7 +38,7 @@ def setup_logging():
 
 def main():
     setup_logging()
-    log = logging.getLogger("webshield.main")
+    log = logging.getLogger("codecell.main")
     config = Config()
 
     # без сертификата TLS не заработает: подсказываем, что делать
